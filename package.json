@@ -21,9 +21,9 @@
     "priser": "https://www.elprisetjustnu.se/api/v1/prices/",
     "integritet": "https://8bitcat.github.io/elprisprognos/app/integritet.html",
     "admob": {
-      "appId": "ca-app-pub-3940256099942544~1458002511",
-      "banner": "ca-app-pub-3940256099942544/2435281174",
-      "test": true
+      "appId": "ca-app-pub-7887713166126240~8609062145",
+      "banner": "ca-app-pub-7887713166126240/5615445179",
+      "test": false
     }
   }
 }
