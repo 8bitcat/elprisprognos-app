@@ -232,10 +232,11 @@ async function pris() {
   await call('POST', '/v1/appPriceSchedules', { data: { type: 'appPriceSchedules', relationships: { app: rel('apps', app.id), baseTerritory: rel('territories', 'SWE'), manualPrices: { data: [{ type: 'appPrices', id: '${gratis}' }] } } }, included: [{ type: 'appPrices', id: '${gratis}', attributes: { startDate: null }, relationships: { appPricePoint: rel('appPricePoints', gratis.id) } }] });
   console.log('✓ pris: gratis (basland Sverige)');
   const terr = await alla('/v1/territories?limit=200');
-  // utom Kina (fastlandet): Apples Kina-deklarationer blockerar inskick och saknar API
+  // bara Sverige (Carl 12-02: «skapa den för svenska marknaden») – appen gäller elområde 3 och är på svenska.
+  // Alla länder måste finnas med i listan; alla utom SWE som otillgängliga.
   const ids = terr.map((t) => t.id);
-  await call('POST', '/v2/appAvailabilities', { data: { type: 'appAvailabilities', attributes: { availableInNewTerritories: true }, relationships: { app: rel('apps', app.id), territoryAvailabilities: { data: ids.map((t) => ({ type: 'territoryAvailabilities', id: '${' + t + '}' })) } } }, included: ids.map((t) => ({ type: 'territoryAvailabilities', id: '${' + t + '}', attributes: { available: t !== 'CHN' }, relationships: { territory: rel('territories', t) } })) });
-  console.log(`✓ tillgänglig i ${ids.length - 1} länder, inte Kina (och nya länder automatiskt)`);
+  await call('POST', '/v2/appAvailabilities', { data: { type: 'appAvailabilities', attributes: { availableInNewTerritories: false }, relationships: { app: rel('apps', app.id), territoryAvailabilities: { data: ids.map((t) => ({ type: 'territoryAvailabilities', id: '${' + t + '}' })) } } }, included: ids.map((t) => ({ type: 'territoryAvailabilities', id: '${' + t + '}', attributes: { available: t === 'SWE' }, relationships: { territory: rel('territories', t) } })) });
+  console.log(`✓ tillgänglig bara i Sverige (${ids.length - 1} andra länder avstängda, inga nya länder automatiskt)`);
 }
 // ny version (appVersion i app/package.json), t.ex. 1.1 när 1.0 aldrig släpptes (Carl 12-01: «bygga allt först och
 // släppa 1.1 direkt»). Apple kopierar texter och bilder från förra versionen. --direkt = släpps själv när Apple godkänt.

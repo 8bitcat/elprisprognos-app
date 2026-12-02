@@ -17,7 +17,7 @@ workflows:
         - apple_signing
       vars:
         BUNDLE_ID: io.eightbitcat.elprisprognos
-        APP_STORE_APPLE_ID: 0             # fylls i när appen finns i App Store Connect
+        APP_STORE_APPLE_ID: 6842198520    # Elprisprognos i App Store Connect (App Information → Apple ID)
         XCODE_PROJECT: App.xcodeproj
         XCODE_SCHEME: App
       node: 22
