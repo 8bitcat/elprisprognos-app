@@ -1,0 +1,11 @@
+# byggt innehåll – källan är src/ (build.mjs)
+www/
+ios/App/App/public/
+node_modules/
+store/*.png
+store/*.jpg
+out/
+*.log
+.DS_Store
+Thumbs.db
+store/skarmbilder/

@@ -1,0 +1,29 @@
+{
+  "name": "elprisprognos-app",
+  "private": true,
+  "appVersion": "1.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "sync": "node build.mjs && npx cap sync ios && node tools/ios-plist.mjs"
+  },
+  "dependencies": {
+    "@capacitor-community/admob": "8.5.0",
+    "@capacitor/core": "^8.6.2",
+    "@capacitor/ios": "^8.6.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.2"
+  },
+  "elpris": {
+    "bundle": "io.eightbitcat.elprisprognos",
+    "api": "https://8bitcat.github.io/elprisprognos/api/v1/SE3/",
+    "priser": "https://www.elprisetjustnu.se/api/v1/prices/",
+    "integritet": "https://8bitcat.github.io/elprisprognos/app/integritet.html",
+    "admob": {
+      "appId": "ca-app-pub-3940256099942544~1458002511",
+      "banner": "ca-app-pub-3940256099942544/2435281174",
+      "test": true
+    }
+  }
+}
