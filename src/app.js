@@ -353,7 +353,34 @@
   $('#moms').addEventListener('change', (e) => { moms = e.target.checked; spara('moms', moms); rita(); });
   $('#integritet').addEventListener('click', () => window.open(CFG.integritet, '_blank'));
   $('#integritetsval').addEventListener('click', () => plug('AdMob')?.showPrivacyOptionsForm().catch(() => {}));
-  $('#version').textContent = `Version ${CFG.version || ''} · prognos från 8bitcat.github.io/elprisprognos`;
+  $('#version').textContent = `Version ${CFG.version || ''} (${CFG.webVersion || ''}) · prognos från 8bitcat.github.io/elprisprognos`;
+
+  // ---------- självuppdatering (Carl 2026-12-03: «gör så att vi kan uppdatera appen inifrån, så vi inte måste
+  // släppa ny app») ----------
+  // @capgo/capacitor-updater i manuellt läge, samma väg som Smartphone Empire: senaste GitHub-releasen i
+  // 8bitcat/elprisprognos-app (tools/paket.mjs lägger upp den) säger vilken innehållsversion som gäller. Är den nyare
+  // än den som körs laddas zip-paketet ner i bakgrunden, med GitHubs sha256 som kontrollsumma, och används från
+  // nästa start. Inställningarna i localStorage ligger kvar. Svarar ett nytt paket inte med notifyAppReady inom 15 s
+  // rullar pluginet tillbaka till det förra. Appen går aldrig bakåt, och ett nytt App Store-bygge nollställer allt.
+  const UPD = plug('CapacitorUpdater');
+  const nyare = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+  async function letaUppdatering() {
+    if (!UPD || !CFG.uppdatering) return;
+    try {
+      const r = await fetch(CFG.uppdatering, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } });
+      if (!r.ok) return;
+      const rel = await r.json();
+      const v = String(rel.tag_name || '').replace(/^v/, '');
+      if (!v || !nyare(v, CFG.webVersion)) return;
+      const zip = (rel.assets || []).find((a) => a.name === `elprisprognos-${v}.zip`);
+      const sum = /^sha256:([0-9a-f]{64})$/.exec(zip?.digest || '')?.[1];
+      if (!zip || !sum) return;
+      const lista = (await UPD.list())?.bundles || [];
+      let paket = lista.find((b) => b.version === v && b.status !== 'error');
+      if (!paket) paket = await UPD.download({ url: zip.browser_download_url, version: v, checksum: sum });
+      if (paket?.id) await UPD.next({ id: paket.id });
+    } catch (e) { console.warn('uppdatering:', e?.message || e); }
+  }
 
   // mätarens höjd styr var listan och reklamen börjar
   const satt = () => document.documentElement.style.setProperty('--topp', `${toppHojd()}px`);
@@ -361,6 +388,8 @@
   satt();
 
   rita();
+  try { UPD?.notifyAppReady(); } catch { /* ok */ }   // paketet startade – annars rullar pluginet tillbaka
+  setTimeout(letaUppdatering, 4000);
   uppdatera();
   setInterval(() => { if (!document.hidden) ritaMatare(serie()); }, 30_000);
   setInterval(() => { if (!document.hidden) uppdatera(); }, 5 * 60_000);

@@ -9,14 +9,15 @@ import { fileURLToPath } from 'url';
 const APP = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(APP, 'src'), WWW = path.join(APP, 'www');
 const PKG = JSON.parse(fs.readFileSync(path.join(APP, 'package.json'), 'utf8'));
-const CFG = { ...PKG.elpris, version: PKG.appVersion };
+// version = App Store-versionen, webVersion = innehållet (det som självuppdateringen byter, tools/paket.mjs)
+const CFG = { ...PKG.elpris, version: PKG.appVersion, webVersion: PKG.webVersion };
 
 fs.rmSync(WWW, { recursive: true, force: true });
 fs.cpSync(SRC, WWW, { recursive: true });
 fs.writeFileSync(path.join(WWW, 'config.js'), `window.ELPRIS = ${JSON.stringify(CFG, null, 2)};\n`);
 
 // appen får bara prata med prognosens API och elprisetjustnu.se (och Googles annonser, som går i den inbyggda delen)
-const tillatna = [CFG.api, CFG.priser, CFG.integritet, 'http://www.w3.org'].map((u) => new URL(u).origin);   // w3.org = SVG-namnrymden
+const tillatna = [CFG.api, CFG.priser, CFG.integritet, CFG.uppdatering, 'http://www.w3.org'].map((u) => new URL(u).origin);   // w3.org = SVG-namnrymden
 const fel = [];
 for (const f of fs.readdirSync(WWW)) {
   if (!/\.(js|html|css)$/.test(f) || f === 'config.js') continue;
@@ -24,4 +25,4 @@ for (const f of fs.readdirSync(WWW)) {
   for (const m of t.matchAll(/https?:\/\/[^\s'"`)<]+/g)) if (!tillatna.includes(new URL(m[0]).origin)) fel.push(`${f}: ${m[0]}`);
 }
 if (fel.length) throw new Error('okända adresser i appen:\n' + fel.join('\n'));
-console.log(`www: ${fs.readdirSync(WWW).length} filer, version ${CFG.version}, reklam ${CFG.admob?.test === false ? 'SKARP' : 'TEST'}`);
+console.log(`www: ${fs.readdirSync(WWW).length} filer, version ${CFG.version}, innehåll ${CFG.webVersion}, reklam ${CFG.admob?.test === false ? 'SKARP' : 'TEST'}`);

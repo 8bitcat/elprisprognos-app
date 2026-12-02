@@ -2,6 +2,7 @@
   "name": "elprisprognos-app",
   "private": true,
   "appVersion": "1.0",
+  "webVersion": "1.0.0",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
@@ -10,7 +11,8 @@
   "dependencies": {
     "@capacitor-community/admob": "8.5.0",
     "@capacitor/core": "^8.6.2",
-    "@capacitor/ios": "^8.6.2"
+    "@capacitor/ios": "^8.6.2",
+    "@capgo/capacitor-updater": "^8.54.2"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.2"
@@ -24,6 +26,7 @@
       "appId": "ca-app-pub-7887713166126240~8609062145",
       "banner": "ca-app-pub-7887713166126240/5615445179",
       "test": false
-    }
+    },
+    "uppdatering": "https://api.github.com/repos/8bitcat/elprisprognos-app/releases/latest"
   }
 }
