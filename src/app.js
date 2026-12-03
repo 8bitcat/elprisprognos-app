@@ -44,6 +44,7 @@
     return veckodagen ? `Om ${k} dagar (${vd(d)})` : `Om ${k} dagar`;
   }
   const hh = (t) => String(t).padStart(2, '0');
+  const MAN = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 
   // ---------- inställningar och lagring ----------
   const las = (k, d) => { try { const v = localStorage.getItem('elpris.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } };
@@ -499,37 +500,55 @@
     if (n >= 1e6) return `${(n / 1e6).toLocaleString('sv-SE', { maximumFractionDigits: 1 })} milj.`;
     return n.toLocaleString('sv-SE');
   }
+  // Så träffsäker är prognosen (Carl 12-03): välj elområde och imorgon / 7 / 10 dygn. Stort tal = hur mycket timpriset
+  // i snitt missar (procent). Staplarna = resan från en enkel regel till idag, för SE3 som alla områden bygger på.
+  // Inga modellnamn i appen: där vi lade till den andra modellen står det «Uppgraderad modell».
+  let trZon = null, trH = las('trH', 10);
+  function trafftal(z, n) {
+    const Z = D.sakerhet?.zoner?.[z];
+    if (!Z) return null;
+    const skarp = Z.skarpt_timme_procent?.rader;
+    const rader = skarp?.length ? skarp : Z.jamforbar?.timme_procent;
+    const v = (rader || []).filter((r) => r.h <= n);
+    if (!v.length) return null;
+    return { procent: v.reduce((a, r) => a + r.procent, 0) / v.length, skarpt: !!skarp?.length, fran: Z.skarpt_timme_procent?.fran, period: Z.jamforbar };
+  }
   function ritaTraning() {
     const T = D.traning, sek = $('#traning');
-    if (!T?.kurva?.length) { sek.hidden = true; return; }
+    if (!T?.resa?.length) { sek.hidden = true; return; }
     sek.hidden = false;
+    const z = trZon || zon, n = trH;
+    document.querySelectorAll('#tr-zon [data-z]').forEach((b) => b.classList.toggle('vald', b.dataset.z === z));
+    document.querySelectorAll('#tr-h [data-h]').forEach((b) => b.classList.toggle('vald', +b.dataset.h === n));
+    const nar = n === 1 ? 'för imorgon' : `i snitt ${n} dygn framåt`;
+    const t = trafftal(z, n);
+    $('#tr-procent').textContent = t ? `${Math.round(t.procent)} %` : '–';
+    $('#tr-under').textContent = t ? `så mycket missar timpriset i ${z} ${nar}` + (t.skarpt ? `, mätt skarpt sedan ${datum.format(middag(t.fran)).replace(/\.$/, '')}.`
+      : `, mätt i efterhand på ${MAN[+t.period.fran.slice(5, 7) - 1]} ${t.period.fran.slice(0, 4)}–${MAN[+t.period.till.slice(5, 7) - 1]} ${t.period.till.slice(0, 4)}.`) : '';
+    // resan: en stapel per steg, värdet ovanför och namnet under
+    const steg = T.resa.filter((r) => r.h?.[String(n)] != null);
+    const B = 340, H = 170, V = 6, U = 30, Tp = 16;
+    const max = Math.max(...steg.map((r) => r.h[String(n)])) * 1.12;
+    const bw = (B - V * 2) / steg.length;
+    const svg = el('svg', { viewBox: `0 0 ${B} ${H}`, role: 'img', 'aria-label': 'Prognosfelet från första modellen till idag' });
+    steg.forEach((r, i) => {
+      const v = r.h[String(n)], x0 = V + i * bw, hh2 = ((H - U - Tp) * v) / max, y0 = H - U - hh2;
+      svg.append(el('rect', { class: 'resa-stapel' + (r.typ === 'skarpt' ? ' idag' : ''), x: x0 + 5, y: y0, width: bw - 10, height: hh2, rx: 3 }));
+      svg.append(el('text', { class: 'resa-varde', x: x0 + bw / 2, y: y0 - 4, 'text-anchor': 'middle' }, `${v.toLocaleString('sv-SE', { maximumFractionDigits: 0 })} %`));
+      const ord = r.namn.split(' ');
+      const rad1 = ord.length > 1 && r.namn.length > 9 ? ord[0] : r.namn, rad2 = rad1 === r.namn ? '' : ord.slice(1).join(' ');
+      svg.append(el('text', { class: 'resa-namn', x: x0 + bw / 2, y: H - U + 12, 'text-anchor': 'middle' }, rad1));
+      if (rad2) svg.append(el('text', { class: 'resa-namn', x: x0 + bw / 2, y: H - U + 22, 'text-anchor': 'middle' }, rad2));
+    });
+    $('#traning-diagram').replaceChildren(svg);
+    const forst = steg[0]?.h[String(n)], sist = steg[steg.length - 1]?.h[String(n)];
+    const idag = steg.find((r) => r.typ === 'skarpt');
+    $('#traning-text').textContent = (forst && sist ? `Från ${Math.round(forst)} % med en enkel regel till ${Math.round(sist)} % idag (${nar}, SE3). ` : '')
+      + 'Stegen fram till version 4 är mätta på samma period i efterhand; «Idag» är felet i de skarpa prognoserna'
+      + (idag?.fran ? ` sedan ${datum.format(middag(idag.fran)).replace(/\.$/, '')}.` : '.');
     $('#tr-varv').textContent = talKort(T.varv);
     $('#tr-trad').textContent = talKort(T.trad);
-    $('#tr-tid').textContent = talKort(T.rakntid_timmar);
-    // punkterna: versionerna innan slingan startade, sedan bästa hittills per dag
-    const pts = [...(T.versioner || []).filter((v) => v.fel && v.datum < T.kurva[0].d).map((v) => ({ d: v.datum, fel: v.fel })), ...T.kurva];
-    const B = 340, H = 140, V = 30, U = 16, Tp = 10;
-    const t0 = Date.parse(pts[0].d), t1 = Math.max(Date.parse(pts[pts.length - 1].d), t0 + 864e5);
-    const max = Math.ceil(Math.max(...pts.map((p) => p.fel)) + 0.5), min = Math.floor(Math.min(...pts.map((p) => p.fel)) - 0.5);
-    const x = (d) => V + ((Date.parse(d) - t0) / (t1 - t0)) * (B - V - 8);
-    const y = (v) => H - U - ((v - min) / (max - min)) * (H - U - Tp);
-    const svg = el('svg', { viewBox: `0 0 ${B} ${H}`, role: 'img', 'aria-label': 'Prognosfelet över tid' });
-    const steg = max - min > 6 ? 2 : 1;
-    for (let v = min; v <= max; v += steg) svg.append(el('line', { class: 'rutnat', x1: V, x2: B, y1: y(v), y2: y(v) }), el('text', { class: 'axel', x: V - 4, y: y(v) + 3, 'text-anchor': 'end' }, `${v} %`));
-    const linje = pts.map((p, i) => `${i ? `${x(p.d).toFixed(1)},${y(pts[i - 1].fel).toFixed(1)} ` : ''}${x(p.d).toFixed(1)},${y(p.fel).toFixed(1)}`).join(' ');
-    svg.append(el('polygon', { class: 'traning-yta', points: `${x(pts[0].d)},${H - U} ${linje} ${x(pts[pts.length - 1].d)},${H - U}` }));
-    svg.append(el('polyline', { class: 'traning-linje', points: linje }));
-    for (const v of T.versioner || []) {
-      if (!v.fel) continue;
-      const xv = x(v.datum), yv = y(v.fel);
-      svg.append(el('circle', { class: 'version', cx: xv, cy: yv, r: 4 }), el('text', { class: 'version-text', x: xv + 5, y: yv - 6 }, v.version));
-    }
-    svg.append(el('text', { class: 'axel', x: V, y: H - 3 }, datum.format(new Date(t0)).replace(/\.$/, '')), el('text', { class: 'axel', x: B, y: H - 3, 'text-anchor': 'end' }, 'idag'));
-    $('#traning-diagram').replaceChildren(svg);
-    const fore = T.fel_start, nu = T.fel_nu;
-    const hel = T.hela_prognosen;
-    $('#traning-text').textContent = (hel ? `Hela prognosen, där den här modellen vägs ihop med tidsseriemodellen Chronos-2, missar timpriset med ${hel.procent.toLocaleString('sv-SE')} % i snitt 1–10 dygn i förväg (${hel.imorgon.toLocaleString('sv-SE')} % för imorgon), mätt skarpt sedan ${datum.format(middag(hel.fran)).replace(/\.$/, '')}. Kurvan ovan gäller bara modelldelen som tränas varv för varv. ` : '') + (fore && nu ? `Modelldelens fel har sjunkit från ${fore.toLocaleString('sv-SE')} % till ${nu.toLocaleString('sv-SE')} % `
-      + `(${Math.round((1 - nu / fore) * 100)} % mindre fel). Prickarna är versionerna som tagits i bruk; ${T.i_drift || ''} används nu. ` : '') + (T.forklaring || '');
+    $('#tr-tid').textContent = talKort(T.berakningstimmar || T.rakntid_timmar);
   }
 
   // ---------- notiser: när elpriset är som lägst och som högst (Carl 12-03) ----------
@@ -578,7 +597,6 @@
 
   // ---------- alla elområden: träffsäkerhet nu och över tid (api/v1/sakerhet.json) ----------
   const ZONFARG = { SE1: '#38bdf8', SE2: '#a78bfa', SE3: '#f59e0b', SE4: '#f43f5e' };
-  const MAN = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
   function ritaZonSakerhet() {
     const Z = D.sakerhet?.zoner;
     if (!Z) { $('#zon-sakerhet').replaceChildren(); $('#zon-tid').replaceChildren(); return; }
@@ -674,7 +692,7 @@
 
   // ---------- knappar ----------
   document.querySelectorAll('#zoner [data-z]').forEach((b) => b.addEventListener('click', () => {
-    zon = b.dataset.z; spara('zon', zon);
+    zon = b.dataset.z; spara('zon', zon); trZon = null;
     oppen = null; spara('oppen', null);
     rita();
   }));
@@ -703,6 +721,8 @@
   $('#notis-lag').checked = notisLag; $('#notis-hog').checked = notisHog;
   $('#notis-lag').addEventListener('change', (e) => slaPaNotis(e.target, 'notisLag'));
   $('#notis-hog').addEventListener('change', (e) => slaPaNotis(e.target, 'notisHog'));
+  document.querySelectorAll('#tr-zon [data-z]').forEach((b) => b.addEventListener('click', () => { trZon = b.dataset.z; ritaTraning(); }));
+  document.querySelectorAll('#tr-h [data-h]').forEach((b) => b.addEventListener('click', () => { trH = +b.dataset.h; spara('trH', trH); ritaTraning(); }));
   const pv = $('#paverkan-ark');
   const oppnaPv = () => { if (!D.paverkan) return; ritaPaverkan(); pv.hidden = false; pv.querySelector('.ark-inner').scrollTop = 0; if (bannerUppe) plug('AdMob')?.hideBanner().catch(() => {}); };
   $('#laget').addEventListener('click', oppnaPv);

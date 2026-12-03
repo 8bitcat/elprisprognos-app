@@ -195,3 +195,13 @@ footer { padding: 4px 4px 0; }
 .zon-forklaring { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11.5px; color: var(--svag); }
 .zon-forklaring i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 4px; vertical-align: 3px; }
 .diagram .zonlinje { fill: none; stroke-width: 1.8; }
+/* så träffsäker är prognosen */
+.tr-val { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; margin: 6px 0 8px; }
+.trafftal { display: flex; align-items: center; gap: 12px; margin: 4px 0 6px; }
+.trafftal b { font-size: 40px; font-weight: 800; letter-spacing: -1px; font-variant-numeric: tabular-nums; color: var(--bla); line-height: 1; }
+.trafftal span { font-size: 13px; color: var(--svag); }
+.diagram .resa-stapel { fill: var(--bla); opacity: .55; }
+.diagram .resa-stapel.idag { opacity: 1; fill: var(--gron); }
+.diagram .resa-varde { font-size: 10px; font-weight: 700; fill: var(--text); }
+.diagram .resa-namn { font-size: 8.6px; fill: var(--svag); }
+.trafftal b { white-space: nowrap; }

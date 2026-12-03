@@ -84,16 +84,20 @@
     </section>
 
     <section id="traning" hidden>
-      <h2>Så blir prognosen bättre</h2>
-      <p class="liten">Modellen tränas dygnet runt. Varje varv är en ny variant som prövas mot flera års elpriser,
-        och blir den bättre tas den i bruk.</p>
-      <div class="siffror">
-        <div><b id="tr-varv">–</b><small>varv</small></div>
-        <div><b id="tr-trad">–</b><small>beslutsträd</small></div>
-        <div><b id="tr-tid">–</b><small>räknetimmar</small></div>
+      <h2>Så träffsäker är prognosen</h2>
+      <div class="tr-val">
+        <div class="seg smal" id="tr-zon"><button data-z="SE1">SE1</button><button data-z="SE2">SE2</button><button data-z="SE3">SE3</button><button data-z="SE4">SE4</button></div>
+        <div class="seg smal" id="tr-h"><button data-h="1">Imorgon</button><button data-h="7">7 dygn</button><button data-h="10">10 dygn</button></div>
       </div>
+      <div class="trafftal"><b id="tr-procent">–</b><span id="tr-under"></span></div>
+      <h3>Från första modellen till idag</h3>
       <div id="traning-diagram" class="diagram"></div>
       <p class="liten" id="traning-text"></p>
+      <div class="siffror">
+        <div><b id="tr-varv">–</b><small>träningsvarv</small></div>
+        <div><b id="tr-trad">–</b><small>beslutsträd</small></div>
+        <div><b id="tr-tid">–</b><small>beräkningstimmar</small></div>
+      </div>
     </section>
 
     <section id="om">
