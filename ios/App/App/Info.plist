@@ -64,17 +64,6 @@
 	<true/>
 	<key>CFBundleDisplayName</key>
 	<string>Elprisprognos</string>
-	<key>GADApplicationIdentifier</key>
-	<string>ca-app-pub-7887713166126240~8609062145</string>
-	<key>NSUserTrackingUsageDescription</key>
-	<string>Används bara för att visa annonser som passar dig bättre. Appen fungerar lika bra om du säger nej.</string>
-	<key>SKAdNetworkItems</key>
-	<array>
-		<dict>
-			<key>SKAdNetworkIdentifier</key>
-			<string>cstr6suwn9.skadnetwork</string>
-		</dict>
-	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>CFBundleLocalizations</key>

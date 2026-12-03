@@ -2,8 +2,8 @@
 // och morgondagens riktiga priser för alla fyra elområden (elprisetjustnu.se), och visar:
 //   • HUVUDET överst (står still): elområde SE1–SE4, med/utan moms och priset just nu i en kompakt rad
 //     (Carl 2026-12-04: «ta bort gauge … krympa ner den», «lägg in SE1 SE2 osv … som en liten knapp», samma med moms)
-//   • REKLAMEN direkt under huvudet (Carl 2026-12-02): en inbyggd AdMob-banner (@capacitor-community/admob) i luckan
-//     #annons. Samtycket (EU, Googles UMP) och Apples spårningsfråga (ATT) visas före första annonsen.
+//   • INGEN REKLAM (Carl 2026-12-03, efter Apples andra avvisning om spårningsfrågan): appen spårar ingenting och
+//     visar inga annonser.
 //   • ÖVERSIKTEN först: stapeldiagram 7 dygn framåt (eller alla dygn prognosen räcker), klara priser fyllda och
 //     prognosen ljusare och märkt (Carl 12-04: «vi vill gärna se 7 dagar framåt direkt … så man ser att det är prognos»)
 //   • dag för dag, bästa tid att köra (Idag/Imorgon/Om 2 dagar) och ett kort om prognosen och hur säker den är.
@@ -675,46 +675,11 @@
     $('#omrade-text').textContent = `Spotpris i ${ZONNAMN[zon]} ${moms ? 'med 25 % moms men ' : ''}utan nätavgift och energiskatt. Riktiga priser: Nord Pool via elprisetjustnu.se.`;
   }
 
-  // ---------- reklamen under huvudet ----------
+  // ---------- inbyggda delar ----------
   const native = () => !!window.Capacitor?.isNativePlatform?.();
   const plug = (n) => (native() ? window.Capacitor?.Plugins?.[n] || null : null);
-  const annons = $('#annons');
-  let bannerUppe = false;
-  function luckan(h) { document.documentElement.style.setProperty('--annons', `${Math.round(h)}px`); }
-  function annonsHojd() { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--annons')) || 0; }
-  function safeTop() { const p = document.createElement('div'); p.style.cssText = 'position:fixed;top:0;height:env(safe-area-inset-top);visibility:hidden'; document.body.append(p); const h = p.offsetHeight; p.remove(); return h; }
+  function annonsHojd() { return 0; }
   function toppHojd() { return $('#topp').offsetHeight; }
-  async function visaBanner() {
-    const A = plug('AdMob');
-    if (!A) return;
-    try {
-      // TOP_CENTER räknas från skärmens säkra kant, och pluginet drar av marginalen (constant = −margin):
-      // ett negativt tal flyttar alltså bannern nedåt, till luckan precis under huvudet
-      await A.showBanner({ adId: CFG.admob?.banner, adSize: 'ADAPTIVE_BANNER', position: 'TOP_CENTER', margin: -(toppHojd() - safeTop()), isTesting: CFG.admob?.test !== false });
-      bannerUppe = true;
-    } catch { luckan(0); setTimeout(visaBanner, 60_000); }
-  }
-  let integritetsval = false;
-  async function startaReklam() {
-    const A = plug('AdMob');
-    if (!A) {
-      if (/[?&]annons=1/.test(location.search)) { luckan(56); annons.classList.add('webb'); annons.textContent = 'Annons'; }
-      return;
-    }
-    try {
-      // 1) Googles samtycke (EU/EES/UK) 2) Apples spårningsfråga 3) AdMob
-      const info = await A.requestConsentInfo().catch(() => null);
-      if (info && info.status === 'REQUIRED' && info.isConsentFormAvailable) await A.showConsentForm().catch(() => {});
-      integritetsval = info?.privacyOptionsRequirementStatus === 'REQUIRED';
-      $('#integritetsval').hidden = !integritetsval;
-      const t = await A.trackingAuthorizationStatus().catch(() => null);
-      if (t?.status === 'notDetermined') await A.requestTrackingAuthorization().catch(() => {});
-      await A.initialize({ initializeForTesting: CFG.admob?.test !== false });
-      A.addListener('bannerAdSizeChanged', (s) => luckan(s?.height || 0));
-      A.addListener('bannerAdFailedToLoad', () => { luckan(0); bannerUppe = false; setTimeout(visaBanner, 60_000); });
-      visaBanner();
-    } catch { /* ingen reklam den här gången */ }
-  }
 
   // ---------- knappar ----------
   document.querySelectorAll('#zoner [data-z]').forEach((b) => b.addEventListener('click', () => {
@@ -739,8 +704,8 @@
     const S = serie(); ritaDagar(S); ritaOversikt(S);
   });
   const ark = $('#ark');
-  $('#installningar').addEventListener('click', () => { ark.hidden = false; if (bannerUppe) plug('AdMob')?.hideBanner().catch(() => {}); });
-  const stang = () => { ark.hidden = true; if (bannerUppe) plug('AdMob')?.resumeBanner().catch(() => {}); };
+  $('#installningar').addEventListener('click', () => { ark.hidden = false; });
+  const stang = () => { ark.hidden = true; };
   $('#stang').addEventListener('click', stang);
   ark.addEventListener('click', (e) => { if (e.target === ark) stang(); });
   $('#integritet').addEventListener('click', () => window.open(CFG.integritet, '_blank'));
@@ -751,17 +716,16 @@
   document.querySelectorAll('#tr-h [data-h]').forEach((b) => b.addEventListener('click', () => { trH = +b.dataset.h; spara('trH', trH); ritaTraning(); }));
   document.querySelectorAll('#tr-enhet [data-e]').forEach((b) => b.addEventListener('click', () => { trEnhet = b.dataset.e; spara('trEnhet', trEnhet); ritaTraning(); }));
   const pv = $('#paverkan-ark');
-  const oppnaPv = () => { if (!D.paverkan) return; ritaPaverkan(); pv.hidden = false; pv.querySelector('.ark-inner').scrollTop = 0; if (bannerUppe) plug('AdMob')?.hideBanner().catch(() => {}); };
+  const oppnaPv = () => { if (!D.paverkan) return; ritaPaverkan(); pv.hidden = false; pv.querySelector('.ark-inner').scrollTop = 0; };
   $('#laget').addEventListener('click', oppnaPv);
   $('#laget-varning').addEventListener('click', oppnaPv);
-  const stangPv = () => { pv.hidden = true; if (bannerUppe) plug('AdMob')?.resumeBanner().catch(() => {}); };
+  const stangPv = () => { pv.hidden = true; };
   $('#pv-stang').addEventListener('click', stangPv);
   pv.addEventListener('click', (e) => {
     if (e.target === pv) return stangPv();
     const n = e.target.closest('.nyhet');
     if (n) { const l = D.paverkan?.nyheter?.[+n.dataset.i]?.lank; if (/^https:\/\//.test(l || '')) window.open(l, '_blank'); }
   });
-  $('#integritetsval').addEventListener('click', () => plug('AdMob')?.showPrivacyOptionsForm().catch(() => {}));
   $('#version').textContent = `Version ${CFG.version || ''} (${CFG.webVersion || ''}) · prognos från 8bitcat.github.io/elprisprognos`;
 
   // ---------- självuppdatering (Carl 2026-12-03: «gör så att vi kan uppdatera appen inifrån, så vi inte måste
@@ -791,7 +755,7 @@
     } catch (e) { console.warn('uppdatering:', e?.message || e); }
   }
 
-  // huvudets höjd styr var listan och reklamen börjar
+  // huvudets höjd styr var listan börjar
   const satt = () => document.documentElement.style.setProperty('--topp', `${toppHojd()}px`);
   // border-box: notchens marginal (safe-area) ligger i padding och ändrar inte innehållets storlek
   new ResizeObserver(satt).observe($('#topp'), { box: 'border-box' });
@@ -806,5 +770,4 @@
   setInterval(() => { if (!document.hidden) ritaNu(serie()); }, 30_000);
   setInterval(() => { if (!document.hidden) uppdatera(); }, 5 * 60_000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) uppdatera(); });
-  setTimeout(startaReklam, 800);
 })();

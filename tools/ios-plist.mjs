@@ -1,8 +1,6 @@
 // Lägger in det appen behöver i ios/App/App/Info.plist efter `npx cap sync ios`. Kan köras hur många gånger som
 // helst (byter värdet om nyckeln redan finns). Värdena kommer ur package.json "elpris".
-//   GADApplicationIdentifier       AdMob-appens id (Googles test-id tills AdMob-appen finns)
-//   NSUserTrackingUsageDescription texten i Apples spårningsfråga (ATT), krävs av AdMob
-//   SKAdNetworkItems               Googles SKAdNetwork-id (cstr6suwn9)
+//   (ingen reklam: AdMobs nycklar GADApplicationIdentifier, NSUserTrackingUsageDescription och SKAdNetworkItems tas bort)
 //   ITSAppUsesNonExemptEncryption  false = ingen exportfråga i TestFlight (appen använder bara Apples HTTPS)
 //   CFBundleDevelopmentRegion/CFBundleLocalizations  sv – appen är på svenska
 //   Stående läge: bannern under mätaren räknas ut för stående skärm
@@ -25,9 +23,9 @@ const satt = (nyckel, varde) => {
 };
 const lista = (...v) => `<array>\n${v.map((x) => `\t\t<string>${x}</string>`).join('\n')}\n\t</array>`;
 satt('CFBundleDisplayName', '<string>Elprisprognos</string>');
-satt('GADApplicationIdentifier', `<string>${esc(CFG.admob.appId)}</string>`);
-satt('NSUserTrackingUsageDescription', '<string>Används bara för att visa annonser som passar dig bättre. Appen fungerar lika bra om du säger nej.</string>');
-satt('SKAdNetworkItems', '<array>\n\t\t<dict>\n\t\t\t<key>SKAdNetworkIdentifier</key>\n\t\t\t<string>cstr6suwn9.skadnetwork</string>\n\t\t</dict>\n\t</array>');
+// ingen reklam sedan 2026-12-03 (Apple avvisade spårningsfrågan): AdMobs nycklar tas bort om de finns kvar
+const bort = (nyckel) => { t = t.replace(new RegExp(`\\n\\t<key>${nyckel}</key>\\n\\t(<string>[^<]*</string>|<array>[\\s\\S]*?\\n\\t</array>)`), ''); };
+['GADApplicationIdentifier', 'NSUserTrackingUsageDescription', 'SKAdNetworkItems'].forEach(bort);
 satt('ITSAppUsesNonExemptEncryption', '<false/>');
 satt('CFBundleDevelopmentRegion', '<string>sv</string>');
 satt('CFBundleLocalizations', lista('sv'));
@@ -35,4 +33,4 @@ satt('UISupportedInterfaceOrientations', lista('UIInterfaceOrientationPortrait')
 satt('UISupportedInterfaceOrientations~ipad', lista('UIInterfaceOrientationPortrait', 'UIInterfaceOrientationPortraitUpsideDown'));
 satt('UIRequiresFullScreen', '<true/>');
 fs.writeFileSync(PLIST, t);
-console.log('Info.plist: AdMob', CFG.admob.appId, CFG.admob.test === false ? '(skarp)' : '(test)');
+console.log('Info.plist: klar, ingen reklam och ingen spårningsfråga');

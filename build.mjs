@@ -16,7 +16,7 @@ fs.rmSync(WWW, { recursive: true, force: true });
 fs.cpSync(SRC, WWW, { recursive: true });
 fs.writeFileSync(path.join(WWW, 'config.js'), `window.ELPRIS = ${JSON.stringify(CFG, null, 2)};\n`);
 
-// appen får bara prata med prognosens API och elprisetjustnu.se (och Googles annonser, som går i den inbyggda delen)
+// appen får bara prata med prognosens API och elprisetjustnu.se
 const tillatna = [CFG.api, CFG.priser, CFG.integritet, CFG.uppdatering, 'http://www.w3.org'].map((u) => new URL(u).origin);   // w3.org = SVG-namnrymden
 const fel = [];
 for (const f of fs.readdirSync(WWW)) {
@@ -25,4 +25,4 @@ for (const f of fs.readdirSync(WWW)) {
   for (const m of t.matchAll(/https?:\/\/[^\s'"`)<]+/g)) if (!tillatna.includes(new URL(m[0]).origin)) fel.push(`${f}: ${m[0]}`);
 }
 if (fel.length) throw new Error('okända adresser i appen:\n' + fel.join('\n'));
-console.log(`www: ${fs.readdirSync(WWW).length} filer, version ${CFG.version}, innehåll ${CFG.webVersion}, reklam ${CFG.admob?.test === false ? 'SKARP' : 'TEST'}`);
+console.log(`www: ${fs.readdirSync(WWW).length} filer, version ${CFG.version}, innehåll ${CFG.webVersion}`);
