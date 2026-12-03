@@ -101,6 +101,7 @@
         hamta(apiFor('SE3') + 'traning.json').catch(() => null),
       ]);
       const sakerhet = await hamta(String(CFG.api || '').replace(/SE\d\/?$/, 'sakerhet.json')).catch(() => null);
+      const app = await hamta(String(CFG.api || '').replace(/api\/v1\/SE\d\/?$/, 'app/installningar.json')).catch(() => null);
       const senaste = {}, traff = {};
       ZONER.forEach((z, i) => {
         senaste[z] = prog[i][0] || D.senaste?.[z] || null;
@@ -115,9 +116,10 @@
         }
       });
       const nagot = prog.some((x) => x[0]) || p.some(Boolean);
-      D = { senaste, traff, priser, paverkan: paverkan || D.paverkan, traning: traning || D.traning, sakerhet: sakerhet || D.sakerhet, hamtad: nagot ? new Date().toISOString() : D.hamtad };
+      D = { senaste, traff, priser, paverkan: paverkan || D.paverkan, traning: traning || D.traning, sakerhet: sakerhet || D.sakerhet, app: app || D.app, hamtad: nagot ? new Date().toISOString() : D.hamtad };
       spara('cache3', D);
       rita();
+      hamtaProdukter();
     } finally { hamtar = false; }
   }
   // prognosfilen har alla modeller och kvartar; appen behöver bara huvudmodellens timmar
@@ -157,9 +159,12 @@
       }
     }
     const idag = sthlm().dag;
-    const lista = [...timmar.values()].filter((r) => r.dag >= idag).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+    const alla = [...timmar.values()].filter((r) => r.dag >= idag).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
     kvartar.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
-    return { lista, kvartar };
+    // köpen: prognosdygn längre fram än man låst upp visas inte (klara priser visas alltid)
+    const tak = synligaDygn(), lasta = new Set();
+    const lista = alla.filter((r) => { if (r.riktigt || dagarFram(r.dag) <= tak) return true; lasta.add(r.dag); return false; });
+    return { lista, kvartar, lasta: [...lasta] };
   }
   const medel = (xs) => xs.reduce((a, x) => a + x, 0) / (xs.length || 1);
   function farg(p, snitt) { const k = p / Math.max(0.01, snitt); return k < 0.85 ? 'var(--gron)' : k > 1.15 ? 'var(--rod)' : 'var(--gul)'; }
@@ -294,6 +299,7 @@
     info.innerHTML = harPrognos()
       ? `Billigaste dygnet: <b>${dagOrd(bil.d)}</b>, snitt ${ore(bil.s)} öre. Dyraste: <b>${dagOrd(dyr.d)}</b>, ${ore(dyr.s)} öre. Tryck på ett dygn för timmarna.`
       : `Prognosen för ${zon} är inte klar än. Här visas de klara priserna för idag${dagar.length > 1 ? ' och imorgon' : ''}; morgondagens kommer runt kl 13.`;
+    info.insertAdjacentHTML('beforeend', kopRad(S));
   }
 
   // ett dygn: staplar (riktiga priser per kvart) eller linje med band (prognos per timme)
@@ -345,7 +351,10 @@
         <span class="stapel"><i style="left:${pos(p.min)}%;right:${100 - pos(p.max)}%;background:${farg(p.snitt, total)}"></i><b style="left:${pos(p.snitt)}%;background:${farg(p.snitt, total)}"></b></span>
         <span class="dag-pris">${ore(p.snitt)}<small>${p.riktigt ? 'klart pris' : f ? 'prognos ± ' + f + ' öre' : 'prognos'}</small></span>
       </button>${oppen === p.d ? '<div class="dag-mer"><div class="diagram"></div><p class="liten"></p></div>' : ''}</div>`;
-    }).join('');
+    }).join('') + (S.lasta || []).map((d) => `<div class="dag last"><button class="dag-rad" data-kop="1">
+        <span class="dag-namn">Om ${dagarFram(d)} dagar<small>${vd(d)} ${datum.format(middag(d)).replace(/\.$/, '')}</small></span>
+        <span class="stapel"></span>
+        <span class="dag-pris">🔒<small>Lås upp</small></span></button></div>`).join('');
     const o = per.find((p) => p.d === oppen);
     if (o) {
       const box = $(`.dag[data-d="${o.d}"] .dag-mer`);
@@ -681,6 +690,88 @@
   function annonsHojd() { return 0; }
   function toppHojd() { return $('#topp').offsetHeight; }
 
+  // ---------- köp: lås upp prognosen (Carl 2026-12-03) ----------
+  // Allt är gratis i 14 dagar från första starten. Sedan är de klara priserna och prognosen för imorgon gratis, och
+  // prognosen längre fram låses upp med ett engångsköp: 4 dygn 9 kr, 7 dygn 19 kr, 10 dygn 29 kr. Den som köpt en
+  // kortare nivå betalar mellanskillnaden (uppgraderingsköp). Köpen följer Apple-kontot (Återställ köp).
+  // Avstängt tills app/installningar.json säger "betalning": true («vi ska kunna slå på det lite senare»), och inget
+  // låses om butiken (StoreKit via @capgo/native-purchases, finns från version 1.1) eller Apples priser saknas.
+  const SKU = 'io.eightbitcat.elprisprognos.';
+  const KOP = [
+    { sku: SKU + 'prognos4', niva: 4, fran: 0 }, { sku: SKU + 'prognos7', niva: 7, fran: 0 }, { sku: SKU + 'prognos10', niva: 10, fran: 0 },
+    { sku: SKU + 'uppgradering.4till7', niva: 7, fran: 4 }, { sku: SKU + 'uppgradering.4till10', niva: 10, fran: 4 },
+    { sku: SKU + 'uppgradering.7till10', niva: 10, fran: 7 },
+  ];
+  if (!las('forstaStart', null)) spara('forstaStart', new Date().toISOString());
+  let kopt = las('kopt', { niva: 0 });
+  let butikPriser = null;   // sku → Apples prissträng («9,00 kr»), när produkterna är hämtade
+  const butik = () => plug('NativePurchases');
+  const kopInst = () => ({ betalning: false, provdagar: 14, gratisDygn: 1, ...(D.app || {}) });
+  const provKvar = () => kopInst().provdagar - Math.floor((Date.now() - Date.parse(las('forstaStart', new Date().toISOString()))) / 864e5);
+  const kopPa = () => !!(kopInst().betalning && butik() && butikPriser);
+  // hur många dygn framåt prognosen visas (Infinity = allt)
+  function synligaDygn() {
+    if (!kopPa() || kopt.niva >= 10 || provKvar() > 0) return Infinity;
+    return Math.max(kopt.niva, kopInst().gratisDygn);
+  }
+  function kopRad(S) {
+    if (!kopPa() || kopt.niva >= 10) return '';
+    if (S.lasta?.length) return ` <button class="lank" data-kop="1">🔒 ${S.lasta.length} dygn till med prognos – lås upp</button>`;
+    const k = provKvar();
+    return k > 0 ? ` <span class="liten-rad">Hela prognosen är gratis i ${k} ${k === 1 ? 'dag' : 'dagar'} till.</span>` : '';
+  }
+  async function hamtaProdukter() {
+    const P = butik();
+    if (!P || !kopInst().betalning || butikPriser) return;
+    try {
+      const r = await P.getProducts({ productIdentifiers: KOP.map((k) => k.sku), productType: 'inapp' });
+      const m = {};
+      for (const x of r?.products || []) if (x?.identifier) m[x.identifier] = String(x.priceString || '');
+      if (Object.keys(m).length) { butikPriser = m; rita(); ritaKop(); }
+    } catch { /* butiken svarar inte: inget låses */ }
+  }
+  function sattNiva(n) { if (n !== kopt.niva) { kopt = { niva: n }; spara('kopt', kopt); rita(); } ritaKop(); }
+  // det som Apple-kontot äger nu (återbetalt räknas inte); sänker bara nivån när Apple faktiskt svarat
+  async function lasKopen({ aterstall = false } = {}) {
+    const P = butik();
+    if (!P) return null;
+    if (aterstall) await P.restorePurchases();
+    const r = await P.getPurchases({ productType: 'inapp', onlyCurrentEntitlements: true });
+    let n = 0;
+    for (const tx of r?.purchases || []) { const k = KOP.find((x) => x.sku === tx?.productIdentifier); if (k && !tx.revocationDate) n = Math.max(n, k.niva); }
+    sattNiva(n);
+    return n;
+  }
+  const kopStatus = (t) => { $('#kop-status').textContent = t; };
+  async function kopa(k) {
+    const P = butik();
+    if (!P || !k) return;
+    kopStatus('Öppnar App Store …');
+    try {
+      await P.purchaseProduct({ productIdentifier: k.sku, productType: 'inapp', quantity: 1 });
+      sattNiva(Math.max(kopt.niva, k.niva));
+      kopStatus(`Tack! Nu ser du prognosen ${k.niva} dygn framåt.`);
+    } catch (e) {
+      const m = String(e?.message || e || '');
+      kopStatus(/pending|deferred/i.test(m) ? 'Köpet väntar på godkännande och kommer in när det är klart.' : /cancel/i.test(m) ? '' : 'Köpet gick inte igenom. Försök igen om en stund.');
+    }
+  }
+  function ritaKop() {
+    const pa = kopPa();
+    $('#kop-inst').hidden = !pa;
+    if (!pa) return;
+    const n = kopt.niva, k = provKvar();
+    const lage = n >= 10 ? 'Du har låst upp hela prognosen, 10 dygn framåt. Tack!'
+      : n ? `Du har låst upp prognosen ${n} dygn framåt.`
+        : k > 0 ? `Provperiod: hela prognosen är gratis i ${k} ${k === 1 ? 'dag' : 'dagar'} till.` : 'Idag och imorgon är gratis.';
+    $('#kop-inst-text').textContent = lage;
+    $('#kop-inst-knapp').hidden = n >= 10;
+    $('#kop-text').textContent = `${lage} ${n >= 10 ? '' : 'Med ett engångsköp ser du prognosen längre fram, i alla elområden. Köpet gäller för alltid på alla dina enheter med samma Apple-ID.'}`;
+    const val = KOP.filter((x) => x.fran === n && x.niva > n && butikPriser?.[x.sku]);
+    $('#kop-val').innerHTML = val.map((x) => `<button class="knapp kop-knapp" data-sku="${x.sku}"><span>${n ? `Uppgradera till ${x.niva} dygn` : `Prognos ${x.niva} dygn framåt`}</span><b>${esc(butikPriser[x.sku])}</b></button>`).join('');
+  }
+  function oppnaKop() { if (!kopPa()) return; kopStatus(''); ritaKop(); $('#kop-ark').hidden = false; }
+
   // ---------- knappar ----------
   document.querySelectorAll('#zoner [data-z]').forEach((b) => b.addEventListener('click', () => {
     zon = b.dataset.z; spara('zon', zon); trZon = null;
@@ -698,6 +789,7 @@
     langd = +b.dataset.t; spara('langd', langd); ritaVal(); ritaBasta(serie());
   }));
   $('#dagar').addEventListener('click', (e) => {
+    if (e.target.closest('[data-kop]')) return oppnaKop();
     const d = e.target.closest('.dag-rad')?.parentElement?.dataset.d;
     if (!d) return;
     oppen = oppen === d ? null : d; spara('oppen', oppen);
@@ -726,6 +818,16 @@
     const n = e.target.closest('.nyhet');
     if (n) { const l = D.paverkan?.nyheter?.[+n.dataset.i]?.lank; if (/^https:\/\//.test(l || '')) window.open(l, '_blank'); }
   });
+  const kopArk = $('#kop-ark');
+  $('#kop-val').addEventListener('click', (e) => { const b = e.target.closest('[data-sku]'); if (b) kopa(KOP.find((x) => x.sku === b.dataset.sku)); });
+  $('#kop-aterstall').addEventListener('click', async () => {
+    kopStatus('Återställer …');
+    try { const n = await lasKopen({ aterstall: true }); kopStatus(n ? `Klart: prognosen ${n} dygn framåt är upplåst.` : 'Det finns inga köp att återställa på det här Apple-ID:t.'); } catch { kopStatus('Det gick inte att återställa just nu.'); }
+  });
+  $('#kop-stang').addEventListener('click', () => { kopArk.hidden = true; });
+  kopArk.addEventListener('click', (e) => { if (e.target === kopArk) kopArk.hidden = true; });
+  $('#kop-inst-knapp').addEventListener('click', () => { ark.hidden = true; oppnaKop(); });
+  $('#oversikt-info').addEventListener('click', (e) => { if (e.target.closest('[data-kop]')) oppnaKop(); });
   $('#version').textContent = `Version ${CFG.version || ''} (${CFG.webVersion || ''}) · prognos från 8bitcat.github.io/elprisprognos`;
 
   // ---------- självuppdatering (Carl 2026-12-03: «gör så att vi kan uppdatera appen inifrån, så vi inte måste
@@ -766,6 +868,8 @@
   satt();
   try { UPD?.notifyAppReady(); } catch { /* ok */ }   // paketet startade – annars rullar pluginet tillbaka
   setTimeout(letaUppdatering, 4000);
+  try { butik()?.addListener?.('transactionUpdated', () => { lasKopen().catch(() => {}); }); } catch { /* äldre */ }
+  setTimeout(() => { hamtaProdukter(); lasKopen().catch(() => {}); }, 2500);
   uppdatera();
   setInterval(() => { if (!document.hidden) ritaNu(serie()); }, 30_000);
   setInterval(() => { if (!document.hidden) uppdatera(); }, 5 * 60_000);

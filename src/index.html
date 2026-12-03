@@ -137,10 +137,26 @@
       <label class="val"><span>Notis när elpriset är som lägst<small>Vid dygnets billigaste timme</small></span><input type="checkbox" id="notis-lag"></label>
       <label class="val"><span>Notis när elpriset är som högst<small>Vid dygnets dyraste timme</small></span><input type="checkbox" id="notis-hog"></label>
       <p class="liten" id="notis-info" hidden></p>
+      <div id="kop-inst" hidden>
+        <h3>Prognosen</h3>
+        <p class="liten" id="kop-inst-text"></p>
+        <button id="kop-inst-knapp" class="knapp">Lås upp prognosen</button>
+      </div>
       <button id="integritet" class="knapp">Integritetspolicy</button>
       <p class="liten">Appen sparar inga uppgifter om dig och visar ingen reklam.</p>
       <p class="liten" id="version"></p>
       <button id="stang" class="knapp primar">Klar</button>
+    </div>
+  </div>
+
+  <div id="kop-ark" class="ark" hidden>
+    <div class="ark-inner">
+      <h2>Lås upp prognosen</h2>
+      <p class="liten" id="kop-text"></p>
+      <div id="kop-val"></div>
+      <p class="liten" id="kop-status" role="status"></p>
+      <button id="kop-aterstall" class="knapp">Återställ köp</button>
+      <button id="kop-stang" class="knapp primar">Stäng</button>
     </div>
   </div>
 

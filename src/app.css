@@ -206,3 +206,12 @@ footer { padding: 4px 4px 0; }
 .zontab td { white-space: nowrap; }
 .zontab .metod td { white-space: normal; }
 .zontab { font-size: 12.5px; }
+
+/* köpen (lås upp prognosen) */
+.dag.last .dag-namn, .dag.last .dag-pris { color: var(--svag); }
+.dag.last .dag-pris { font-size: 17px; }
+.lank { background: none; border: 0; padding: 0; color: var(--bla); font: inherit; font-weight: 600; text-decoration: underline; }
+.liten-rad { color: var(--svag); }
+.kop-knapp { display: flex; justify-content: space-between; align-items: center; text-align: left; }
+.kop-knapp b { font-variant-numeric: tabular-nums; }
+#kop-inst h3 { margin: 16px 0 2px; }
