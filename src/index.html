@@ -26,13 +26,12 @@
       <div class="nuhoger">
         <div class="mini" aria-hidden="true"><i id="mini-pek"></i></div>
         <div id="nu-text" class="nu-text">Hämtar priserna …</div>
+        <button id="laget-varning" class="varning" aria-label="Det som höjer priset just nu"></button>
       </div>
     </div>
     <!-- Läget: de viktigaste faktorerna med en färgad prick (validerad mot historiken), tryck = hela listan -->
     <button id="laget" class="laget" aria-label="Det här påverkar elpriset nu">
-      <span class="laget-rubrik">Läget</span>
       <span id="laget-faktorer" class="laget-faktorer"></span>
-      <span id="laget-varning" class="varning"></span>
     </button>
   </header>
   <div id="annons" aria-hidden="true"></div>
@@ -113,6 +112,13 @@
       <h3>Hur säker är den?</h3>
       <p class="liten" id="sakerhet-text"></p>
       <div id="sakerhet"></div>
+      <h3>Alla elområden</h3>
+      <p class="liten" id="zon-tabell-text"></p>
+      <div id="zon-sakerhet"></div>
+      <h3>Över tid</h3>
+      <p class="liten" id="zon-tid-text"></p>
+      <div id="zon-tid" class="diagram"></div>
+      <div class="zon-forklaring" id="zon-tid-forklaring"></div>
       <p class="text">Alla prognoser sparas och jämförs öppet med det riktiga priset på 8bitcat.github.io/elprisprognos.</p>
       <p id="uppdaterad" class="liten"></p>
     </section>

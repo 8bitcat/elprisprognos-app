@@ -99,6 +99,7 @@
         hamta(String(CFG.api || '').replace(/SE\d\/?$/, 'paverkan.json')).catch(() => null),
         hamta(apiFor('SE3') + 'traning.json').catch(() => null),
       ]);
+      const sakerhet = await hamta(String(CFG.api || '').replace(/SE\d\/?$/, 'sakerhet.json')).catch(() => null);
       const senaste = {}, traff = {};
       ZONER.forEach((z, i) => {
         senaste[z] = prog[i][0] || D.senaste?.[z] || null;
@@ -113,7 +114,7 @@
         }
       });
       const nagot = prog.some((x) => x[0]) || p.some(Boolean);
-      D = { senaste, traff, priser, paverkan: paverkan || D.paverkan, traning: traning || D.traning, hamtad: nagot ? new Date().toISOString() : D.hamtad };
+      D = { senaste, traff, priser, paverkan: paverkan || D.paverkan, traning: traning || D.traning, sakerhet: sakerhet || D.sakerhet, hamtad: nagot ? new Date().toISOString() : D.hamtad };
       spara('cache3', D);
       rita();
     } finally { hamtar = false; }
@@ -182,7 +183,7 @@
     }
     const kvar = S.lista.filter((r) => r.riktigt && Date.parse(r.start) > nu);
     const bil = kvar.reduce((a, r) => (!a || r.pris < a.pris ? r : a), null);
-    const bilTxt = bil ? `<br>Billigast framöver: <b>${bil.dag === idag ? '' : 'imorgon '}${hh(bil.tim)}:00</b>, ${ore(bil.pris)} öre` : '';
+    const bilTxt = bil ? `<br>Billigast: <b>${bil.dag === idag ? '' : 'imorgon '}${hh(bil.tim)}:00</b>, ${ore(bil.pris)} öre` : '';
     $('#nu-text').innerHTML = `Nu ${kv.start.slice(11, 16)}–${kv.slut.slice(11, 16)}${ord}${bilTxt}`;
   }
 
@@ -465,7 +466,7 @@
   function ritaLaget() {
     // raden står alltid kvar (samma höjd), så att reklamen under huvudet aldrig hamnar över den
     const P = D.paverkan;
-    if (!P?.faktorer?.length) { $('#laget-faktorer').textContent = D.hamtad ? 'inte tillgängligt just nu' : 'hämtas …'; $('#laget-varning').textContent = ''; return; }
+    if (!P?.faktorer?.length) { $('#laget-faktorer').textContent = D.hamtad ? 'Läget: inte tillgängligt just nu' : 'Läget hämtas …'; $('#laget-varning').textContent = ''; return; }
     $('#laget-faktorer').innerHTML = P.faktorer.map((f) => `<span class="fk"><span class="ik">${esc(f.ikon)}</span>${esc(f.kort)}<i class="prick ${esc(f.niva)}"></i></span>`).join('');
     const v = $('#laget-varning');
     v.className = 'varning ' + (P.antal_upp ? P.samlat : 'positiv');
@@ -526,7 +527,8 @@
     svg.append(el('text', { class: 'axel', x: V, y: H - 3 }, datum.format(new Date(t0)).replace(/\.$/, '')), el('text', { class: 'axel', x: B, y: H - 3, 'text-anchor': 'end' }, 'idag'));
     $('#traning-diagram').replaceChildren(svg);
     const fore = T.fel_start, nu = T.fel_nu;
-    $('#traning-text').textContent = (fore && nu ? `Felet har sjunkit från ${fore.toLocaleString('sv-SE')} % till ${nu.toLocaleString('sv-SE')} % `
+    const hel = T.hela_prognosen;
+    $('#traning-text').textContent = (hel ? `Hela prognosen, där den här modellen vägs ihop med tidsseriemodellen Chronos-2, missar timpriset med ${hel.procent.toLocaleString('sv-SE')} % i snitt 1–10 dygn i förväg (${hel.imorgon.toLocaleString('sv-SE')} % för imorgon), mätt skarpt sedan ${datum.format(middag(hel.fran)).replace(/\.$/, '')}. Kurvan ovan gäller bara modelldelen som tränas varv för varv. ` : '') + (fore && nu ? `Modelldelens fel har sjunkit från ${fore.toLocaleString('sv-SE')} % till ${nu.toLocaleString('sv-SE')} % `
       + `(${Math.round((1 - nu / fore) * 100)} % mindre fel). Prickarna är versionerna som tagits i bruk; ${T.i_drift || ''} används nu. ` : '') + (T.forklaring || '');
   }
 
@@ -574,6 +576,43 @@
     planeraNotiser(serie());
   }
 
+  // ---------- alla elområden: träffsäkerhet nu och över tid (api/v1/sakerhet.json) ----------
+  const ZONFARG = { SE1: '#38bdf8', SE2: '#a78bfa', SE3: '#f59e0b', SE4: '#f43f5e' };
+  const MAN = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+  function ritaZonSakerhet() {
+    const Z = D.sakerhet?.zoner;
+    if (!Z) { $('#zon-sakerhet').replaceChildren(); $('#zon-tid').replaceChildren(); return; }
+    // samma period för alla fyra (jämförbart); annars varje områdes egen mätning
+    const rader = (z) => (Z[z]?.jamforbar?.dygn?.length ? Z[z].jamforbar.dygn : Z[z]?.dygn) || [];
+    const fel = (z, h) => { const r = rader(z).find((x) => x.h === h); return r ? `± ${ore(r.medelfel)}` : '–'; };
+    const jf = Z.SE3?.jamforbar;
+    $('#zon-tabell-text').textContent = jf ? `Hur mycket dygnets snittpris i snitt har missat, i öre, mätt på samma period för alla fyra `
+      + `(${MAN[+jf.fran.slice(5, 7) - 1]} ${jf.fran.slice(0, 4)}–${MAN[+jf.till.slice(5, 7) - 1]} ${jf.till.slice(0, 4)}), och hur varje område räknas.` : '';
+    $('#zon-sakerhet').innerHTML = `<table class="zontab"><tr><th>Område</th><th>1 dygn</th><th>3 dygn</th><th>7 dygn</th><th>10 dygn</th></tr>`
+      + ZONER.filter((z) => Z[z]).map((z) => `<tr class="${z === zon ? 'vald' : ''}"><td><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${ZONFARG[z]};margin-right:5px"></i>${z}</td>`
+        + [1, 3, 7, 10].map((h) => `<td>${fel(z, h)}</td>`).join('') + `</tr><tr class="metod"><td colspan="5">${esc(Z[z].metod)}</td></tr>`).join('') + '</table>';
+    // över tid: felet dygn 1–3 per månad och område
+    const man = [...new Set(ZONER.flatMap((z) => (Z[z]?.manader || []).map((m) => m.manad)))].sort();
+    if (man.length < 2) { $('#zon-tid').replaceChildren(); return; }
+    const B = 340, H = 150, V = 28, U = 16, T = 8;
+    const alla = ZONER.flatMap((z) => (Z[z]?.manader || []).map((m) => m.kort).filter((v) => v != null));
+    const max = Math.max(0.1, ...alla) * 1.1;
+    const x = (m) => V + (man.indexOf(m) / (man.length - 1)) * (B - V - 6);
+    const y = (v) => H - U - (v / max) * (H - U - T);
+    const svg = el('svg', { viewBox: `0 0 ${B} ${H}`, role: 'img', 'aria-label': 'Prognosfelet per månad och elområde' });
+    const steg = niceSteg(ore(max));
+    for (let v = 0; v <= ore(max); v += steg) { const yy = y(v / 100 / (moms ? 1.25 : 1)); svg.append(el('line', { class: 'rutnat', x1: V, x2: B, y1: yy, y2: yy }), el('text', { class: 'axel', x: V - 4, y: yy + 3, 'text-anchor': 'end' }, v)); }
+    man.forEach((m, i) => { if (i % 2 === 0 || i === man.length - 1) svg.append(el('text', { class: 'axel', x: x(m), y: H - 3, 'text-anchor': 'middle' }, MAN[+m.slice(5, 7) - 1])); });
+    for (const z of ZONER) {
+      const pts = (Z[z]?.manader || []).filter((m) => m.kort != null).map((m) => `${x(m.manad).toFixed(1)},${y(m.kort).toFixed(1)}`);
+      if (pts.length > 1) svg.append(el('polyline', { class: 'zonlinje', points: pts.join(' '), stroke: ZONFARG[z], 'stroke-width': z === zon ? 2.8 : 1.6, opacity: z === zon ? 1 : 0.75 }));
+    }
+    $('#zon-tid').replaceChildren(svg);
+    $('#zon-tid-forklaring').innerHTML = ZONER.filter((z) => Z[z]).map((z) => `<span><i style="background:${ZONFARG[z]}"></i>${z}</span>`).join('');
+    $('#zon-tid-text').textContent = `Medelfelet för dygnets snittpris 1–3 dygn i förväg, månad för månad sedan ${MAN[+man[0].slice(5, 7) - 1]} ${man[0].slice(0, 4)}, i öre. `
+      + 'Felet följer årstiden: när priserna är höga och svänger mycket (som i november) blir felet i öre större. Månaderna före de skarpa prognoserna är mätta i efterhand på historiken, med bara det som var känt varje morgon.';
+  }
+
   // ---------- allt ----------
   function ritaVal() {
     document.querySelectorAll('#zoner [data-z]').forEach((b) => b.classList.toggle('vald', b.dataset.z === zon));
@@ -584,7 +623,7 @@
   }
   function rita() {
     const S = serie();
-    ritaVal(); ritaNu(S); ritaLaget(); ritaOversikt(S); ritaDagar(S); ritaBasta(S); ritaTraning(); ritaOm();
+    ritaVal(); ritaNu(S); ritaLaget(); ritaOversikt(S); ritaDagar(S); ritaBasta(S); ritaTraning(); ritaOm(); ritaZonSakerhet();
     planeraNotiser(S);
     const u = (prognosFor() || D.senaste?.SE3)?.utfardad;
     $('#uppdaterad').textContent = (u ? `Senaste prognosen gjordes ${datum.format(middag(u.slice(0, 10))).replace(/\.$/, '')} kl ${u.slice(11, 16)}. ` : '')
@@ -665,7 +704,9 @@
   $('#notis-lag').addEventListener('change', (e) => slaPaNotis(e.target, 'notisLag'));
   $('#notis-hog').addEventListener('change', (e) => slaPaNotis(e.target, 'notisHog'));
   const pv = $('#paverkan-ark');
-  $('#laget').addEventListener('click', () => { ritaPaverkan(); pv.hidden = false; pv.querySelector('.ark-inner').scrollTop = 0; if (bannerUppe) plug('AdMob')?.hideBanner().catch(() => {}); });
+  const oppnaPv = () => { if (!D.paverkan) return; ritaPaverkan(); pv.hidden = false; pv.querySelector('.ark-inner').scrollTop = 0; if (bannerUppe) plug('AdMob')?.hideBanner().catch(() => {}); };
+  $('#laget').addEventListener('click', oppnaPv);
+  $('#laget-varning').addEventListener('click', oppnaPv);
   const stangPv = () => { pv.hidden = true; if (bannerUppe) plug('AdMob')?.resumeBanner().catch(() => {}); };
   $('#pv-stang').addEventListener('click', stangPv);
   pv.addEventListener('click', (e) => {

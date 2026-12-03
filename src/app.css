@@ -179,3 +179,19 @@ footer { padding: 4px 4px 0; }
 .laget .varning { padding: 2px 6px; }
 .laget .fk .ik { margin-right: 0; }
 @media (max-width: 380px) { .laget { font-size: 10.8px; gap: 5px; } .laget-rubrik { font-size: 10px; letter-spacing: 0; } }
+/* triangeln sitter i nu-raden, till höger om «Billigast …» (Carl 12-03: Läget-raden ska rymma alla faktorer) */
+.nuhoger { position: relative; }
+.nuhoger .varning { position: absolute; right: 0; bottom: 0; border: 0; font-size: 12px; }
+.nuhoger .varning:empty { display: none; }
+.laget { padding: 5px 9px; }
+.laget-faktorer { justify-content: space-between; }
+/* alla elområden */
+.zontab { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.zontab th { font-size: 11px; color: var(--svag); font-weight: 600; text-align: right; padding: 3px 4px; }
+.zontab th:first-child, .zontab td:first-child { text-align: left; }
+.zontab td { text-align: right; padding: 5px 4px; border-top: 1px solid var(--linje); }
+.zontab tr.vald td { font-weight: 700; }
+.zontab .metod td { border-top: 0; padding-top: 0; font-size: 11.5px; color: var(--svag); text-align: left; font-weight: 400; }
+.zon-forklaring { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11.5px; color: var(--svag); }
+.zon-forklaring i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 4px; vertical-align: 3px; }
+.diagram .zonlinje { fill: none; stroke-width: 1.8; }
