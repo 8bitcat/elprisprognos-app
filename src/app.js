@@ -586,7 +586,7 @@
     const S = serie();
     ritaVal(); ritaNu(S); ritaLaget(); ritaOversikt(S); ritaDagar(S); ritaBasta(S); ritaTraning(); ritaOm();
     planeraNotiser(S);
-    const u = D.senaste?.utfardad;
+    const u = (prognosFor() || D.senaste?.SE3)?.utfardad;
     $('#uppdaterad').textContent = (u ? `Senaste prognosen gjordes ${datum.format(middag(u.slice(0, 10))).replace(/\.$/, '')} kl ${u.slice(11, 16)}. ` : '')
       + (D.hamtad ? `Hämtad ${new Date(D.hamtad).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}.` : '');
     $('#omrade-text').textContent = `Spotpris i ${ZONNAMN[zon]} ${moms ? 'med 25 % moms men ' : ''}utan nätavgift och energiskatt. Riktiga priser: Nord Pool via elprisetjustnu.se.`;
