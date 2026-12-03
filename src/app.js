@@ -526,14 +526,16 @@
     $('#tr-under').textContent = t ? `så mycket missar timpriset i ${z} ${nar}` + (t.skarpt ? `, mätt skarpt sedan ${datum.format(middag(t.fran)).replace(/\.$/, '')}.`
       : `, mätt i efterhand på ${MAN[+t.period.fran.slice(5, 7) - 1]} ${t.period.fran.slice(0, 4)}–${MAN[+t.period.till.slice(5, 7) - 1]} ${t.period.till.slice(0, 4)}.`) : '';
     // resan: en stapel per steg, värdet ovanför och namnet under
-    const steg = T.resa.filter((r) => r.h?.[String(n)] != null);
+    // staplarna följer valt elområde (Carl 12-03): SE1/SE2/SE4 har sin egen resa, mätt i efterhand som det stora talet
+    const Zs = D.sakerhet?.zoner?.[z], egen = z !== 'SE3' && Zs?.resa?.length;
+    const steg = (egen ? Zs.resa : T.resa).filter((r) => r.h?.[String(n)] != null);
     const B = 340, H = 170, V = 6, U = 30, Tp = 16;
     const max = Math.max(...steg.map((r) => r.h[String(n)])) * 1.12;
     const bw = (B - V * 2) / steg.length;
     const svg = el('svg', { viewBox: `0 0 ${B} ${H}`, role: 'img', 'aria-label': 'Prognosfelet från första modellen till idag' });
     steg.forEach((r, i) => {
       const v = r.h[String(n)], x0 = V + i * bw, hh2 = ((H - U - Tp) * v) / max, y0 = H - U - hh2;
-      svg.append(el('rect', { class: 'resa-stapel' + (r.typ === 'skarpt' ? ' idag' : ''), x: x0 + 5, y: y0, width: bw - 10, height: hh2, rx: 3 }));
+      svg.append(el('rect', { class: 'resa-stapel' + (r.typ === 'skarpt' || r.typ === 'idag' ? ' idag' : ''), x: x0 + 5, y: y0, width: bw - 10, height: hh2, rx: 3 }));
       svg.append(el('text', { class: 'resa-varde', x: x0 + bw / 2, y: y0 - 4, 'text-anchor': 'middle' }, `${v.toLocaleString('sv-SE', { maximumFractionDigits: 0 })} %`));
       const ord = r.namn.split(' ');
       const rad1 = ord.length > 1 && r.namn.length > 9 ? ord[0] : r.namn, rad2 = rad1 === r.namn ? '' : ord.slice(1).join(' ');
@@ -543,9 +545,18 @@
     $('#traning-diagram').replaceChildren(svg);
     const forst = steg[0]?.h[String(n)], sist = steg[steg.length - 1]?.h[String(n)];
     const idag = steg.find((r) => r.typ === 'skarpt');
-    $('#traning-text').textContent = (forst && sist ? `Från ${Math.round(forst)} % med en enkel regel till ${Math.round(sist)} % idag (${nar}, SE3). ` : '')
-      + 'Stegen fram till version 4 är mätta på samma period i efterhand; «Idag» är felet i de skarpa prognoserna'
-      + (idag?.fran ? ` sedan ${datum.format(middag(idag.fran)).replace(/\.$/, '')}.` : '.');
+    const fran = `Från ${Math.round(forst)} % med en enkel regel till ${Math.round(sist)} % idag (${nar}, ${z}). `;
+    if (egen) {
+      // låga priser ger höga procent: visa felet i öre bredvid
+      const dy = (Zs.jamforbar?.dygn || []).filter((r) => r.h <= n), oreFel = dy.length ? dy.reduce((a, r) => a + r.medelfel, 0) / dy.length : null;
+      $('#traning-text').textContent = (forst && sist ? fran : '') + `${z}:s prognos räknas från SE3-prognosen, och alla steg är mätta i efterhand på samma period. `
+        + (oreFel == null ? '' : (z === 'SE4' ? '' : `${z} har ofta låga priser, så några öres miss blir många procent: `)
+          + `${z === 'SE4' ? 'I' : 'i'} öre missar dygnets snittpris i snitt ± ${ore(oreFel)} öre.`);
+    } else {
+      $('#traning-text').textContent = (forst && sist ? fran : '')
+        + 'Stegen fram till version 4 är mätta på samma period i efterhand; «Idag» är felet i de skarpa prognoserna'
+        + (idag?.fran ? ` sedan ${datum.format(middag(idag.fran)).replace(/\.$/, '')}.` : '.');
+    }
     $('#tr-varv').textContent = talKort(T.varv);
     $('#tr-trad').textContent = talKort(T.trad);
     $('#tr-tid').textContent = talKort(T.berakningstimmar || T.rakntid_timmar);
