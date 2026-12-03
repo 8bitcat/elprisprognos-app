@@ -7,7 +7,7 @@
 //   • ÖVERSIKTEN först: stapeldiagram 7 dygn framåt (eller alla dygn prognosen räcker), klara priser fyllda och
 //     prognosen ljusare och märkt (Carl 12-04: «vi vill gärna se 7 dagar framåt direkt … så man ser att det är prognos»)
 //   • dag för dag, bästa tid att köra (Idag/Imorgon/Om 2 dagar) och ett kort om prognosen och hur säker den är.
-// Prognosen finns än så länge bara för SE3; i SE1, SE2 och SE4 visas de klara priserna.
+// Prognosen hämtas per elområde (…/api/v1/<SEn>/); saknas den för ett område visas de klara priserna.
 // Allt sparas i telefonen (localStorage), så att appen visar senaste läget även utan nät.
 (() => {
   'use strict';
@@ -53,11 +53,16 @@
   let langd = las('langd', 2);
   let spann = las('spann', 7);                 // 7 = sju dygn, 0 = alla dygn prognosen räcker
   const ore = (sek) => Math.round(sek * 100 * (moms ? 1.25 : 1));
-  const harPrognos = () => zon === PROGNOSZON;
+  const prognosFor = () => D.senaste?.[zon] || null;
+  const harPrognos = () => !!prognosFor()?.timmar?.[prognosFor().huvudmodell?.timme]?.length;
 
   // ---------- data ----------
-  let D = las('cache2', null) || {};          // { senaste, traff, priser: { SE1: { 'YYYY-MM-DD': [rader] }, … }, hamtad }
-  try { localStorage.removeItem('elpris.cache'); } catch { /* ok */ }   // 1.0.0 sparade bara SE3
+  // { senaste: { SE1: {…}, … }, traff: { SE1: {…}, … }, priser: { SE1: { 'YYYY-MM-DD': [rader] }, … }, hamtad }
+  let D = las('cache3', null) || {};
+  try { localStorage.removeItem('elpris.cache'); localStorage.removeItem('elpris.cache2'); } catch { /* ok */ }   // äldre format
+  // prognosens API per elområde: …/api/v1/SE3/ → …/api/v1/SE1/ osv. Finns ingen prognos för området (404) visas
+  // bara de klara priserna, och den dyker upp av sig själv när filerna publiceras.
+  const apiFor = (z) => String(CFG.api || '').replace(/SE\d\/?$/, `${z}/`);
   async function hamta(url) {
     const r = await fetch(url, { cache: 'no-cache' });
     if (!r.ok) throw new Error(r.status);
@@ -73,11 +78,18 @@
     hamtar = true;
     const idag = sthlm().dag, imorgon = plusDag(idag, 1);
     try {
-      const [senaste, traff, ...p] = await Promise.all([
-        hamta(CFG.api + 'senaste.json').catch(() => null),
-        hamta(CFG.api + 'traffsakerhet.json').catch(() => null),
+      const [prog, ...p] = await Promise.all([
+        Promise.all(ZONER.map((z) => Promise.all([
+          hamta(apiFor(z) + 'senaste.json').then(bantaSenaste).catch(() => null),
+          hamta(apiFor(z) + 'traffsakerhet.json').then(bantaTraff).catch(() => null),
+        ]))),
         ...ZONER.flatMap((z) => [hamtaPriser(idag, z), hamtaPriser(imorgon, z)]),
       ]);
+      const senaste = {}, traff = {};
+      ZONER.forEach((z, i) => {
+        senaste[z] = prog[i][0] || D.senaste?.[z] || null;
+        traff[z] = prog[i][1] || D.traff?.[z] || null;
+      });
       const priser = {};
       ZONER.forEach((z, i) => {
         priser[z] = {};
@@ -86,16 +98,23 @@
           if (ny) priser[z][dag] = ny; else if (D.priser?.[z]?.[dag]) priser[z][dag] = D.priser[z][dag];
         }
       });
-      const nagot = senaste || p.some(Boolean);
-      D = { senaste: senaste || D.senaste, traff: traff ? bantaTraff(traff) : D.traff, priser, hamtad: nagot ? new Date().toISOString() : D.hamtad };
-      spara('cache2', D);
+      const nagot = prog.some((x) => x[0]) || p.some(Boolean);
+      D = { senaste, traff, priser, hamtad: nagot ? new Date().toISOString() : D.hamtad };
+      spara('cache3', D);
       rita();
     } finally { hamtar = false; }
   }
-  // träffsäkerheten är stor; appen behöver bara dygnsfelet för huvudmodellen
+  // prognosfilen har alla modeller och kvartar; appen behöver bara huvudmodellens timmar
+  function bantaSenaste(s) {
+    const m = s?.huvudmodell?.timme;
+    if (!m || !s.timmar?.[m]?.length) return null;
+    return { utfardad: s.utfardad, huvudmodell: { timme: m }, timmar: { [m]: s.timmar[m].map((r) => ({ start: r.start, slut: r.slut, p10: r.p10, p50: r.p50, p90: r.p90, h: r.h })) } };
+  }
+  // träffsäkerheten är stor; appen behöver bara dygnsfelet. «kalla: backtest» = mätt i efterhand på historiken
   function bantaTraff(t) {
-    const s = t.skarpt || {};
-    return { period: s.period, dygn: s.dygn };
+    const s = t?.skarpt || {};
+    if (!s.dygn) return null;
+    return { period: s.period, dygn: s.dygn, kalla: s.kalla || t.kalla || 'skarpt' };
   }
 
   // Alla timmar från i dag och framåt i valt elområde: riktigt pris där det finns, annars prognosen (bara SE3,
@@ -103,7 +122,7 @@
   function serie() {
     const timmar = new Map(), kvartar = [];
     if (harPrognos()) {
-      const s = D.senaste, modell = s?.huvudmodell?.timme;
+      const s = prognosFor(), modell = s.huvudmodell.timme;
       for (const r of (s?.timmar?.[modell] || [])) {
         timmar.set(r.start.slice(0, 13), { start: r.start, slut: r.slut, dag: r.start.slice(0, 10), tim: +r.start.slice(11, 13), pris: r.p50, p10: r.p10, p90: r.p90, h: r.h, riktigt: false });
       }
@@ -164,44 +183,27 @@
     }
   }
 
-  // Översikten: en stapel per timme över flera dygn. Klara priser fyllda, prognosen ljusare på en tonad bakgrund
-  // med texten «Prognos». Färgen jämför timmen med snittet för hela perioden.
-  let oppen = las('oppen', null);
-  function ritaOversikt(S) {
-    const idag = sthlm().dag;
-    const allaDagar = [...new Set(S.lista.map((r) => r.dag))];
-    $('#spann-alla').textContent = `${Math.max(allaDagar.length, 1)} dygn`;
-    $('#spann').hidden = allaDagar.length <= 7;
-    const n = spann === 7 ? Math.min(7, allaDagar.length) : allaDagar.length;
-    const dagar = allaDagar.slice(0, n);
-    const rader = S.lista.filter((r) => dagar.includes(r.dag));
-    $('#oversikt-rubrik').textContent = harPrognos() ? `Elpriset ${n} dygn framåt` : `Elpriset i ${zon}`;
-    $('#forklaring').querySelector('span:last-child').hidden = !harPrognos();
-    const mal = $('#oversikt-diagram'), info = $('#oversikt-info');
-    if (!rader.length) { mal.replaceChildren(); info.textContent = D.hamtad ? 'Inga priser än.' : 'Hämtar …'; return; }
-
-    const B = 340, H = 178, V = 26, U = 18, T = 14;
-    const max = Math.max(0.3, ...rader.map((r) => r.pris)) * 1.06, min = Math.min(0, ...rader.map((r) => r.pris));
+  // Ett timdiagram över flera dygn, som översikten och «Bästa tid» delar. En stapel per timme; färg och klass per
+  // timme bestäms av den som ritar. Dygnsgränser, dygnsnamn och nu-linjen ritas här.
+  function timDiagram({ rader, dagar, H = 178, etikett, stapel, fore, efter, band = false }) {
+    const n = dagar.length;
+    const B = 340, V = 26, U = 18, T = 14;
+    // band = skalan rymmer felmarginalen (p10–p90) också
+    const upp = (r) => (band && !r.riktigt ? Math.max(r.pris, r.p90 ?? r.pris) : r.pris);
+    const ner = (r) => (band && !r.riktigt ? Math.min(r.pris, r.p10 ?? r.pris) : r.pris);
+    const max = Math.max(0.3, ...rader.map(upp)) * 1.06, min = Math.min(0, ...rader.map(ner));
     const y = (v) => H - U - ((v - min) / (max - min)) * (H - U - T);
     const t0 = Date.parse(rader[0].start) - rader[0].tim * 36e5, t1 = t0 + n * 864e5;
     const x = (t) => V + ((t - t0) / (t1 - t0)) * (B - V);
-    const svg = el('svg', { viewBox: `0 0 ${B} ${H}`, role: 'img', 'aria-label': `Elpriset per timme ${n} dygn framåt` });
-    // tonad bakgrund där prognosen tar vid
-    const forsta = rader.find((r) => !r.riktigt);
-    const xp = forsta ? x(Date.parse(forsta.start)) : B;
-    if (forsta) {
-      svg.append(el('rect', { class: 'progyta', x: xp, y: 0, width: B - xp, height: H - U }));
-      svg.append(el('text', { class: 'progtext', x: xp + 4, y: 10 }, 'PROGNOS →'));
-    }
-    // «KLART PRIS» bara när det får plats före prognosytan (före kl 13 är bara idag klart)
-    if (rader[0].riktigt && xp - V > 62) svg.append(el('text', { class: 'klartext', x: V + 2, y: 10 }, 'KLART PRIS'));
+    const svg = el('svg', { viewBox: `0 0 ${B} ${H}`, role: 'img', 'aria-label': etikett });
+    const G = { svg, x, y, B, H, V, U, T, t0, n, min, max };
+    fore?.(G);
     yAxel(svg, { V, B, y, min, max });
-    const sn = medel(rader.map((r) => r.pris));
     for (const r of rader) {
       const x0 = x(Date.parse(r.start)), x1 = x(Date.parse(r.slut));
-      svg.append(el('rect', { class: r.riktigt ? 'stapel-klar' : 'stapel-prog', x: x0 + 0.25, width: Math.max(0.5, x1 - x0 - 0.5), y: y(Math.max(0, r.pris)), height: Math.max(0.5, Math.abs(y(0) - y(r.pris))), fill: farg(r.pris, sn) }));
+      const s = stapel(r);
+      svg.append(el('rect', { class: s.klass || '', x: x0 + 0.25, width: Math.max(0.5, x1 - x0 - 0.5), y: y(Math.max(0, r.pris)), height: Math.max(0.5, Math.abs(y(0) - y(r.pris))), fill: s.fill }));
     }
-    // dygnsgränser och namn
     dagar.forEach((d, i) => {
       const xa = x(t0 + i * 864e5), xb = x(t0 + (i + 1) * 864e5);
       if (i) svg.append(el('line', { class: 'dygnsgrans', x1: xa, x2: xa, y1: T - 2, y2: H - U }));
@@ -209,12 +211,60 @@
       const namn = k === 0 ? 'Idag' : k === 1 && n <= 7 ? 'Imorgon' : stor(vd(d));
       svg.append(el('text', { class: 'axel dagaxel' + (d === oppen ? ' vald' : ''), x: (xa + xb) / 2, y: H - 4, 'text-anchor': 'middle' }, namn));
     });
+    efter?.(G);
     const xn = x(Date.now());
     if (xn > V && xn < B) svg.append(el('line', { class: 'nu-linje', x1: xn, x2: xn, y1: T - 2, y2: H - U }));
+    return { svg, G };
+  }
+  // dygnen som översikten och «Bästa tid» visar: 7 eller alla som finns
+  function valdaDagar(S) {
+    const alla = [...new Set(S.lista.map((r) => r.dag))];
+    return { alla, dagar: alla.slice(0, spann === 7 ? Math.min(7, alla.length) : alla.length) };
+  }
+
+  // Översikten: klara priser fyllda, prognosen ljusare på en tonad bakgrund med texten «Prognos», och
+  // felmarginalen (p10–p90: 8 av 10 timmar hamnar inom) som ett band med kanter, så att man ser hur den växer ju
+  // längre fram det gäller (Carl 12-04: «lägg till uppe och nedre kanalerna så man ser felmarginalen»).
+  let oppen = las('oppen', null);
+  function ritaOversikt(S) {
+    const { alla, dagar } = valdaDagar(S), n = dagar.length;
+    $('#spann-alla').textContent = `${Math.max(alla.length, 1)} dygn`;
+    $('#spann').hidden = alla.length <= 7;
+    const rader = S.lista.filter((r) => dagar.includes(r.dag));
+    $('#oversikt-rubrik').textContent = harPrognos() ? `Elpriset ${n} dygn framåt` : `Elpriset i ${zon}`;
+    $('#forklaring').querySelectorAll('.bara-prognos').forEach((e) => { e.hidden = !harPrognos(); });
+    const mal = $('#oversikt-diagram'), info = $('#oversikt-info');
+    if (!rader.length) { mal.replaceChildren(); info.textContent = D.hamtad ? 'Inga priser än.' : 'Hämtar …'; return; }
+    const sn = medel(rader.map((r) => r.pris));
+    const prog = rader.filter((r) => !r.riktigt && r.p10 != null && r.p90 != null);
+    let svg, G, kant;
+    // kant('p90') = punkterna för bandets överkant (trappsteg per timme), räknade i diagrammets skala
+    const ritat = timDiagram({
+      rader, dagar, band: true, etikett: `Elpriset per timme ${n} dygn framåt`,
+      stapel: (r) => ({ klass: r.riktigt ? 'stapel-klar' : 'stapel-prog', fill: farg(r.pris, sn) }),
+      fore: ({ svg: s0, x, y, B, H, U, V }) => {
+        svg = s0;
+        kant = (k) => prog.flatMap((r) => [Date.parse(r.start), Date.parse(r.slut)].map((t) => `${x(t).toFixed(1)},${y(r[k]).toFixed(1)}`));
+        const forsta = rader.find((r) => !r.riktigt);
+        const xp = forsta ? x(Date.parse(forsta.start)) : B;
+        if (forsta) {
+          svg.append(el('rect', { class: 'progyta', x: xp, y: 0, width: B - xp, height: H - U }));
+          svg.append(el('text', { class: 'progtext', x: xp + 4, y: 10 }, 'PROGNOS →'));
+        }
+        // «KLART PRIS» bara när det får plats före prognosytan (före kl 13 är bara idag klart)
+        if (rader[0].riktigt && xp - V > 62) svg.append(el('text', { class: 'klartext', x: V + 2, y: 10 }, 'KLART PRIS'));
+        // felmarginalen: fyllningen bakom staplarna, kanterna ovanpå (efter)
+        if (prog.length) svg.append(el('polygon', { class: 'felband', points: [...kant('p90'), ...kant('p10').reverse()].join(' ') }));
+      },
+      efter: () => {
+        if (prog.length) svg.append(el('polyline', { class: 'felkant', points: kant('p90').join(' ') }), el('polyline', { class: 'felkant', points: kant('p10').join(' ') }));
+      },
+    });
+    ({ svg, G } = ritat);
     // tryck på ett dygn i diagrammet = öppna det i listan
     svg.addEventListener('click', (e) => {
-      const r = svg.getBoundingClientRect(), xx = ((e.clientX - r.left) / r.width) * B;
-      const i = Math.floor(((xx - V) / (B - V)) * n);
+      const r = svg.getBoundingClientRect(), xx = ((e.clientX - r.left) / r.width) * G.B;
+      const i = Math.floor(((xx - G.V) / (G.B - G.V)) * n);
       if (i < 0 || i >= n) return;
       oppen = dagar[i]; spara('oppen', oppen);
       ritaDagar(S); ritaOversikt(S);
@@ -227,7 +277,7 @@
     const bil = per.reduce((a, p) => (p.s < a.s ? p : a)), dyr = per.reduce((a, p) => (p.s > a.s ? p : a));
     info.innerHTML = harPrognos()
       ? `Billigaste dygnet: <b>${dagOrd(bil.d)}</b>, snitt ${ore(bil.s)} öre. Dyraste: <b>${dagOrd(dyr.d)}</b>, ${ore(dyr.s)} öre. Tryck på ett dygn för timmarna.`
-      : `Prognosen finns än så länge bara för SE3. Här visas de klara priserna i ${zon} för idag${dagar.length > 1 ? ' och imorgon' : ''}; morgondagens kommer runt kl 13.`;
+      : `Prognosen för ${zon} är inte klar än. Här visas de klara priserna för idag${dagar.length > 1 ? ' och imorgon' : ''}; morgondagens kommer runt kl 13.`;
   }
 
   // ett dygn: staplar (riktiga priser per kvart) eller linje med band (prognos per timme)
@@ -301,8 +351,11 @@
   function ritaBasta(S) {
     $('#langd-exempel').textContent = EXEMPEL[langd] || '';
     const timStart = new Date(); timStart.setMinutes(0, 0, 0);
-    const fram = S.lista.filter((r) => Date.parse(r.slut) > timStart.getTime());
-    const L = langd, ut = $('#basta');
+    // samma dygn som översikten (7 eller alla), så att förslaget och diagrammet stämmer med det man ser ovanför
+    const { dagar } = valdaDagar(S);
+    const fram = S.lista.filter((r) => Date.parse(r.slut) > timStart.getTime() && dagar.includes(r.dag));
+    const L = langd, ut = $('#basta'), mal = $('#basta-diagram');
+    mal.replaceChildren();
     if (fram.length < L) { ut.innerHTML = '<p class="liten">Inte tillräckligt med priser än.</p>'; return; }
     const fonster = [];
     for (let i = 0; i + L <= fram.length; i++) {
@@ -323,14 +376,42 @@
       return `<div class="basta${topp ? ' topp' : ''}"><div class="nar">${topp ? '<small>Billigast</small>' : ''}${dagOrd(f.start.dag)} kl ${hh(f.start.tim)}–${hh((f.slut.tim + 1) % 24)}</div>`
         + `<div class="pris">${ore(f.pris)}<small> öre</small></div><div class="vad">${vad}</div></div>`;
     };
-    ut.innerHTML = rad(basta, true) + [...perDag.values()].slice(0, 7).filter((f) => f !== basta).map((f) => rad(f, false)).join('');
+    ut.innerHTML = rad(basta, true) + [...perDag.values()].filter((f) => f !== basta).map((f) => rad(f, false)).join('');
+
+    // Diagrammet (Carl 12-04: «se elpriset 7 dagar framåt men allt är grått utom de timmar du föreslår»):
+    // alla timmar grå, dygnets bästa start ljusgrön och den billigaste av alla grön med en etikett ovanför.
+    const timmarI = (f) => fram.filter((r) => Date.parse(r.start) >= Date.parse(f.start.start) && Date.parse(r.start) <= Date.parse(f.slut.start));
+    const bastaTim = new Set(timmarI(basta).map((r) => r.start));
+    const dagsTim = new Set([...perDag.values()].flatMap((f) => timmarI(f).map((r) => r.start)));
+    const rader = S.lista.filter((r) => dagar.includes(r.dag));
+    const { svg } = timDiagram({
+      rader, dagar, H: 150, etikett: `Billigaste starttiderna för ${L} ${L === 1 ? 'timme' : 'timmar'}`,
+      stapel: (r) => bastaTim.has(r.start) ? { klass: 'stapel-basta', fill: 'var(--gron)' }
+        : dagsTim.has(r.start) ? { klass: 'stapel-forslag', fill: 'var(--gron)' }
+          : { klass: 'stapel-gra', fill: 'var(--gra)' },
+      fore: ({ svg, x, H, U, T }) => {
+        // en grön kolumn bakom varje förslag (minst 4 punkter bred, så att 1 timme syns), starkare för den billigaste
+        for (const f of [...perDag.values()]) {
+          const tim = timmarI(f), x0 = x(Date.parse(tim[0].start)), x1 = x(Date.parse(tim[tim.length - 1].slut));
+          const w = Math.max(4, x1 - x0), xa = (x0 + x1) / 2 - w / 2;
+          svg.append(el('rect', { class: f === basta ? 'kolumn-basta' : 'kolumn-forslag', x: xa, y: T, width: w, height: H - U - T, rx: 1.5 }));
+        }
+      },
+      efter: ({ svg, x }) => {
+        const tim = timmarI(basta), x0 = x(Date.parse(tim[0].start)), x1 = x(Date.parse(tim[tim.length - 1].slut));
+        const xm = Math.min(Math.max((x0 + x1) / 2, 60), 306);
+        svg.append(el('text', { class: 'basta-etikett', x: xm, y: 10, 'text-anchor': 'middle' }, `▼ Billigast ${hh(basta.start.tim)}–${hh((basta.slut.tim + 1) % 24)}`));
+      },
+    });
+    mal.replaceChildren(svg);
   }
 
   // ---------- om prognosen: säkerhet ----------
   function modellTraff() {
-    const t = D.traff, m = D.senaste?.huvudmodell?.timme;
+    const t = D.traff?.[zon], m = prognosFor()?.huvudmodell?.timme;
     if (!t?.dygn) return null;
-    return { dygn: t.dygn[m] || t.dygn.ensemble3 };
+    const dygn = t.dygn[m] || t.dygn.ensemble3 || Object.values(t.dygn)[0];
+    return dygn ? { dygn, period: t.period || {}, kalla: t.kalla } : null;
   }
   function felPerH() {
     const mt = modellTraff(), ut = {};
@@ -340,12 +421,14 @@
   }
   function ritaOm() {
     $('#om-zon').hidden = harPrognos();
-    $('#om-zon').textContent = `Prognosen görs än så länge bara för SE3. I ${zon} visas de klara priserna.`;
+    $('#om-zon').textContent = `Prognosen för ${zon} är inte klar än. Här visas de klara priserna.`;
     const mt = modellTraff();
-    if (!mt?.dygn?.length) { $('#sakerhet-text').textContent = 'Träffsäkerheten hämtas …'; $('#sakerhet').replaceChildren(); return; }
-    const per = D.traff.period || {};
+    if (!mt?.dygn?.length) { $('#sakerhet-text').textContent = harPrognos() ? 'Träffsäkerheten hämtas …' : ''; $('#sakerhet').replaceChildren(); return; }
+    const per = mt.period;
     const n = Math.max(...mt.dygn.map((r) => r.antal || 0));
-    $('#sakerhet-text').textContent = `Så mycket har dygnets snittpris i SE3 i genomsnitt missat, beroende på hur många dygn i förväg prognosen gjordes. Mätt på ${n} morgnar sedan ${per.fran ? datum.format(middag(per.fran)).replace(/\.$/, '') : 'starten'}.`;
+    const sedan = per.fran ? datum.format(middag(per.fran)).replace(/\.$/, '') : 'starten';
+    $('#sakerhet-text').textContent = `Så mycket har dygnets snittpris i ${zon} i genomsnitt missat, beroende på hur många dygn i förväg prognosen gjordes. `
+      + (mt.kalla === 'backtest' ? `Mätt i efterhand på ${n} dygn av historiken sedan ${sedan}; de skarpa mätningarna tar över allteftersom.` : `Mätt på ${n} morgnar sedan ${sedan}.`);
     const tak = Math.max(...mt.dygn.map((r) => ore(r.medelfel)));
     $('#sakerhet').innerHTML = mt.dygn.map((r) => `<div class="sak"><span>${r.h === 1 ? '1 dygn' : r.h + ' dygn'}</span>
       <span class="stapel"><i style="right:${100 - (ore(r.medelfel) / tak) * 100}%"></i></span><span>± ${ore(r.medelfel)} öre</span></div>`).join('');
@@ -416,7 +499,7 @@
   }));
   $('#moms').addEventListener('click', () => { moms = !moms; spara('moms', moms); rita(); });
   document.querySelectorAll('#spann [data-n]').forEach((b) => b.addEventListener('click', () => {
-    spann = +b.dataset.n; spara('spann', spann); ritaVal(); ritaOversikt(serie());
+    spann = +b.dataset.n; spara('spann', spann); ritaVal(); const S = serie(); ritaOversikt(S); ritaBasta(S);
   }));
   document.querySelectorAll('#langder [data-t]').forEach((b) => b.addEventListener('click', () => {
     langd = +b.dataset.t; spara('langd', langd); ritaVal(); ritaBasta(serie());

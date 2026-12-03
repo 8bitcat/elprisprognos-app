@@ -2,10 +2,10 @@
   --bg: #0b1220; --kort: #131c2e; --linje: #24304a; --text: #e8eefc; --svag: #93a1bd;
   --bla: #60a5fa; --band: rgba(96, 165, 250, .22); --gron: #22c55e; --gul: #eab308; --rod: #ef4444;
   --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
-  --annons: 0px; --topp: 170px;
+  --annons: 0px; --topp: 170px; --gra: #3a4660;
 }
 @media (prefers-color-scheme: light) {
-  :root { --bg: #f4f6fb; --kort: #ffffff; --linje: #dde3ee; --text: #0f172a; --svag: #5b6780; --band: rgba(37, 99, 235, .16); --bla: #2563eb; }
+  :root { --gra: #cfd6e2; --bg: #f4f6fb; --kort: #ffffff; --linje: #dde3ee; --text: #0f172a; --svag: #5b6780; --band: rgba(37, 99, 235, .16); --bla: #2563eb; }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--text); }
@@ -118,3 +118,12 @@ footer { padding: 4px 4px 0; }
 /* bästa tid: fem lika breda knappar på en rad */
 #langder { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
 #langder .flik { padding: 6px 2px; font-size: 12.5px; white-space: nowrap; }
+/* felmarginalen i översikten och «Bästa tid»-diagrammet */
+.diagram .felband { fill: var(--bla); opacity: .22; }
+.diagram .felkant { fill: none; stroke: var(--bla); stroke-width: .9; opacity: .9; }
+.ruta.felruta { background: rgba(96, 165, 250, .25); outline: 1px dashed var(--bla); outline-offset: -1px; }
+.diagram .stapel-forslag { opacity: .7; }
+.diagram .kolumn-forslag { fill: var(--gron); opacity: .14; }
+.diagram .kolumn-basta { fill: var(--gron); opacity: .32; }
+.diagram .basta-etikett { font-size: 9.5px; font-weight: 700; fill: var(--gron); }
+#basta-diagram { margin: 2px 0 6px; }

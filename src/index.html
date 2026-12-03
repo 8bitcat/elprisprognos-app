@@ -41,7 +41,8 @@
       </div>
       <div class="forklaring" id="forklaring">
         <span><i class="ruta klar"></i>Klart pris</span>
-        <span><i class="ruta prog"></i>Vår prognos</span>
+        <span class="bara-prognos"><i class="ruta prog"></i>Vår prognos</span>
+        <span class="bara-prognos"><i class="ruta felruta"></i>Felmarginal</span>
       </div>
       <div id="oversikt-diagram" class="diagram"></div>
       <p id="oversikt-info" class="liten"></p>
@@ -64,6 +65,7 @@
         <button class="flik" data-t="8">8 timmar</button>
       </div>
       <p class="liten" id="langd-exempel"></p>
+      <div id="basta-diagram" class="diagram"></div>
       <div id="basta"></div>
     </section>
 
@@ -78,7 +80,8 @@
       <h3>Klart pris eller prognos?</h3>
       <p class="text">Nord Pool publicerar morgondagens riktiga priser runt kl 13. De visas med fyllda staplar och
         märks <span class="etikett klart">Klart pris</span>. Allt längre fram är vår gissning, med ljusare staplar och
-        märkt <span class="etikett">Prognos</span>. Ju längre fram, desto osäkrare.</p>
+        märkt <span class="etikett">Prognos</span>. Det blå bandet runt prognosen är felmarginalen: 8 av 10 timmar
+        brukar hamna inom det. Ju längre fram, desto bredare blir det.</p>
       <h3>Hur säker är den?</h3>
       <p class="liten" id="sakerhet-text"></p>
       <div id="sakerhet"></div>
