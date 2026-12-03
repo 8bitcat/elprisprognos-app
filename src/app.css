@@ -205,3 +205,6 @@ footer { padding: 4px 4px 0; }
 .diagram .resa-varde { font-size: 10px; font-weight: 700; fill: var(--text); }
 .diagram .resa-namn { font-size: 8.6px; fill: var(--svag); }
 .trafftal b { white-space: nowrap; }
+.zontab td { white-space: nowrap; }
+.zontab .metod td { white-space: normal; }
+.zontab { font-size: 12.5px; }

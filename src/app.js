@@ -343,7 +343,7 @@
       return `<div class="dag${p.riktigt ? '' : ' ar-prognos'}" data-d="${p.d}"><button class="dag-rad">
         <span class="dag-namn">${k <= 1 ? dagOrd(p.d) : `Om ${k} dagar`}<small>${vd(p.d)} ${datum.format(middag(p.d)).replace(/\.$/, '')}</small></span>
         <span class="stapel"><i style="left:${pos(p.min)}%;right:${100 - pos(p.max)}%;background:${farg(p.snitt, total)}"></i><b style="left:${pos(p.snitt)}%;background:${farg(p.snitt, total)}"></b></span>
-        <span class="dag-pris">${ore(p.snitt)}<small>${p.riktigt ? 'klart pris' : f ? 'prognos ± ' + f : 'prognos'}</small></span>
+        <span class="dag-pris">${ore(p.snitt)}<small>${p.riktigt ? 'klart pris' : f ? 'prognos ± ' + f + ' öre' : 'prognos'}</small></span>
       </button>${oppen === p.d ? '<div class="dag-mer"><div class="diagram"></div><p class="liten"></p></div>' : ''}</div>`;
     }).join('');
     const o = per.find((p) => p.d === oppen);
@@ -602,7 +602,7 @@
     if (!Z) { $('#zon-sakerhet').replaceChildren(); $('#zon-tid').replaceChildren(); return; }
     // samma period för alla fyra (jämförbart); annars varje områdes egen mätning
     const rader = (z) => (Z[z]?.jamforbar?.dygn?.length ? Z[z].jamforbar.dygn : Z[z]?.dygn) || [];
-    const fel = (z, h) => { const r = rader(z).find((x) => x.h === h); return r ? `± ${ore(r.medelfel)}` : '–'; };
+    const fel = (z, h) => { const r = rader(z).find((x) => x.h === h); return r ? `± ${ore(r.medelfel)} öre` : '–'; };
     const jf = Z.SE3?.jamforbar;
     $('#zon-tabell-text').textContent = jf ? `Hur mycket dygnets snittpris i snitt har missat, i öre, mätt på samma period för alla fyra `
       + `(${MAN[+jf.fran.slice(5, 7) - 1]} ${jf.fran.slice(0, 4)}–${MAN[+jf.till.slice(5, 7) - 1]} ${jf.till.slice(0, 4)}), och hur varje område räknas.` : '';
