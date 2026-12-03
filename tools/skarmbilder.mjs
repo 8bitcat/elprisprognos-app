@@ -56,10 +56,16 @@ async function enhet(namn, E, { annons = false, morkt = true } = {}) {
   if (annons) { await foto('prov', path.join(APP, 'store', 'prov.png')); await rullaTill('#basta'); await foto('prov', path.join(APP, 'store', 'prov2.png')); }
   else {
     await foto('nu');
+    // Läget: arket med det som driver priset (Carl 12-03)
+    await page.waitForFunction(() => document.querySelector('#laget-faktorer')?.children.length > 0, null, { timeout: 30000 }).catch(() => {});
+    await page.click('#laget'); await page.waitForTimeout(700); await foto('laget');
+    await page.click('#pv-stang'); await page.waitForTimeout(500);
     await rullaTill('#basta'); await page.evaluate(() => document.querySelector('#basta').closest('section').scrollIntoView()); await rullaTill('#langder'); await foto('basta');
     await page.evaluate(() => document.querySelectorAll('.dag-rad')[2]?.click());
     await rullaTill('#dagar'); await foto('dygn');
-    await rullaTill('#sakerhet'); await foto('sakerhet');
+    await page.waitForFunction(() => !document.querySelector('#traning').hidden, null, { timeout: 30000 }).catch(() => {});
+    await rullaTill('#traning'); await foto('traning');
+    await rullaTill('#zon-tabell-text'); await page.evaluate(() => window.scrollBy(0, -40)); await foto('sakerhet');
   }
   if (fel.length) console.log('  FEL:', fel.join(' | '));
   await ctx.close();

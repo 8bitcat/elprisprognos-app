@@ -79,14 +79,14 @@ footer { padding: 4px 4px 0; }
 /* dygnslistan */
 .dag { border-top: 1px solid var(--linje); }
 .dag:first-child { border-top: 0; }
-.dag-rad { display: grid; grid-template-columns: 96px 1fr 84px; gap: 10px; align-items: center; padding: 10px 0; width: 100%; background: none; border: 0; text-align: left; }
+.dag-rad { display: grid; grid-template-columns: 96px 1fr auto; gap: 10px; align-items: center; padding: 10px 0; width: 100%; background: none; border: 0; text-align: left; }
 .dag-namn { font-weight: 600; }
 .dag-namn small { display: block; font-weight: 400; color: var(--svag); font-size: 12px; }
 .stapel { position: relative; height: 10px; border-radius: 99px; background: var(--linje); }
 .stapel i { position: absolute; top: 0; bottom: 0; border-radius: 99px; opacity: .35; }
 .stapel b { position: absolute; top: -3px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; border: 2px solid var(--kort); }
 .dag-pris { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
-.dag-pris small { display: block; font-weight: 400; color: var(--svag); font-size: 11px; }
+.dag-pris small { display: block; white-space: nowrap; font-weight: 400; color: var(--svag); font-size: 11px; }
 .dag-mer { padding: 0 0 12px; }
 .etikett { display: inline-block; font-size: 10.5px; padding: 1px 6px; border-radius: 6px; background: var(--linje); color: var(--svag); margin-left: 4px; vertical-align: 1px; }
 .etikett.klart { background: rgba(34, 197, 94, .18); color: var(--gron); }

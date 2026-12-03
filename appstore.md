@@ -9,7 +9,7 @@ Elprisprognos
 
 **Subtitle** (högst 30)
 ```
-Elpriset 10 dygn framåt i SE3
+Elpris 10 dygn framåt SE1–SE4
 ```
 
 **Promotional Text** (högst 170)
@@ -53,7 +53,7 @@ Priserna är spotpris utan nätavgift och energiskatt. Appen har inga konton och
 
 **Keywords** (högst 100, komman utan mellanslag)
 ```
-elpris,spotpris,elräkning,nord pool,timpris,kvartspris,elbil,laddning,energi,el,ström,billig el,se3
+spotpris,elräkning,nord pool,timpris,kvartspris,elbil,laddning,billig el,ström,se1,se2,se3,se4
 ```
 
 **Support URL**
@@ -77,7 +77,7 @@ https://8bitcat.github.io/elprisprognos/
 Attached to this submission (App Review Information → Attachment). Recorded on a physical iPhone running the latest iOS, starting with launching the app. The app has no accounts, no user-generated content and no paid content, so those flows do not exist.
 
 2. PURPOSE AND AUDIENCE
-Since 2025 most Swedish households pay a variable electricity price that changes every 15 minutes (Nord Pool day-ahead spot price). Prices for tomorrow are only published around 13:00, so people cannot plan further ahead. Elprisprognos shows the current price in bidding zone SE3 (Stockholm, Gothenburg and central Sweden), all quarter-hour prices for today and tomorrow, and our own forecast hour by hour 10 days ahead. It tells the user when it is cheapest to run the washing machine, dishwasher or charge an electric car, and how much they save compared with starting now. Every forecast is stored and compared with the actual price, and the app shows how accurate the forecast has been. Audience: Swedish households and small businesses with a variable electricity contract. The app is in Swedish.
+Since 2025 most Swedish households pay a variable electricity price that changes every 15 minutes (Nord Pool day-ahead spot price). Prices for tomorrow are only published around 13:00, so people cannot plan further ahead. Elprisprognos shows the current price in all four Swedish bidding zones (SE1–SE4), all quarter-hour prices for today and tomorrow, and our own forecast hour by hour 10 days ahead. It tells the user when it is cheapest to run the washing machine, dishwasher or charge an electric car, and how much they save compared with starting now. Every forecast is stored and compared with the actual price, and the app shows how accurate the forecast has been. Audience: Swedish households and small businesses with a variable electricity contract. The app is in Swedish.
 
 3. HOW TO USE IT
 No login, setup or sample files are needed.
@@ -92,7 +92,7 @@ No login, setup or sample files are needed.
 Forecasts cover all four zones (SE1, SE2 and SE4 are derived from the SE3 forecast). The app needs internet to fetch prices; the latest data is cached so it also opens offline.
 
 4. EXTERNAL SERVICES
-- elprisetjustnu.se: free public API with actual Nord Pool day-ahead prices for SE3.
+- elprisetjustnu.se: free public API with actual Nord Pool day-ahead prices for SE1–SE4.
 - GitHub Pages (8bitcat.github.io/elprisprognos): hosts our forecast and accuracy data (JSON), the privacy policy and the support page. The forecast is computed by us once a day from public data (Open-Meteo/ECMWF weather forecasts, ENTSO-E, Nord Pool UMM, NVE reservoir levels).
 - GitHub Releases: content updates of the app's bundled HTML/JS/CSS (same features and purpose, guideline 3.3.1(B)); the app never executes code outside its web view.
 - Google AdMob and Google User Messaging Platform: banner ad and consent.
