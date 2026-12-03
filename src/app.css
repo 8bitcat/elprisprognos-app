@@ -167,6 +167,7 @@ footer { padding: 4px 4px 0; }
 .siffror { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0 8px; text-align: center; }
 .siffror b { display: block; font-size: 19px; font-variant-numeric: tabular-nums; }
 .siffror small { color: var(--svag); font-size: 11.5px; }
+.siffror small.plus { display: block; font-size: 10.5px; margin-top: 1px; }
 .diagram .traning-linje { fill: none; stroke: var(--bla); stroke-width: 2; }
 .diagram .traning-yta { fill: var(--band); }
 .diagram .version { fill: var(--kort); stroke: var(--bla); stroke-width: 2; }
