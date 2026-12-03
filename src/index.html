@@ -8,83 +8,92 @@
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
-  <!-- Mätaren står still överst. Reklamen ligger direkt under den (en inbyggd AdMob-banner i luckan #annons). -->
+  <!-- Huvudet står still överst: elområde, moms och priset just nu i en kompakt rad.
+       Reklamen ligger direkt under det (en inbyggd AdMob-banner i luckan #annons). -->
   <header id="topp">
     <div class="rad">
-      <div class="namn">Elprisprognos <span class="chip">SE3</span></div>
+      <div class="namn">Elprisprognos</div>
       <button id="installningar" class="ikonknapp" aria-label="Inställningar">⚙︎</button>
     </div>
-    <div class="matare">
-      <svg id="matare" viewBox="0 0 220 128" aria-hidden="true">
-        <defs>
-          <linearGradient id="skala" x1="0" x2="1" y1="0" y2="0">
-            <stop offset="0" stop-color="#22c55e"/>
-            <stop offset=".5" stop-color="#eab308"/>
-            <stop offset="1" stop-color="#ef4444"/>
-          </linearGradient>
-        </defs>
-        <path class="bana" d="M20 112 A90 90 0 0 1 200 112"/>
-        <path class="fyllning" d="M20 112 A90 90 0 0 1 200 112"/>
-        <circle id="nal" cx="20" cy="112" r="11"/>
-        <text id="skala-min" x="20" y="127" text-anchor="middle">0</text>
-        <text id="skala-max" x="200" y="127" text-anchor="middle"></text>
-      </svg>
-      <div class="nu">
-        <div id="nu-pris" class="stort">–</div>
-        <div class="enhet" id="nu-enhet">öre/kWh</div>
+    <div class="rad valrad">
+      <div class="seg" id="zoner" role="group" aria-label="Elområde">
+        <button data-z="SE1">SE1</button><button data-z="SE2">SE2</button><button data-z="SE3">SE3</button><button data-z="SE4">SE4</button>
+      </div>
+      <button id="moms" class="chipknapp" aria-pressed="false">exkl. moms</button>
+    </div>
+    <div class="nurad">
+      <div class="nupris"><span id="nu-pris">–</span><small id="nu-enhet">öre/kWh</small></div>
+      <div class="nuhoger">
+        <div class="mini" aria-hidden="true"><i id="mini-pek"></i></div>
+        <div id="nu-text" class="nu-text">Hämtar priserna …</div>
       </div>
     </div>
-    <div id="nu-text" class="nu-text">Hämtar priserna …</div>
   </header>
   <div id="annons" aria-hidden="true"></div>
 
   <main id="lista">
-    <section>
-      <div class="flikar" role="tablist">
-        <button class="flik vald" data-dag="0">Idag</button>
-        <button class="flik" data-dag="1">Imorgon</button>
+    <section id="oversikt">
+      <div class="korttopp">
+        <h2 id="oversikt-rubrik">Elpriset 7 dygn framåt</h2>
+        <div class="seg smal" id="spann">
+          <button data-n="7">7 dygn</button><button data-n="0" id="spann-alla">Alla</button>
+        </div>
       </div>
-      <div id="dygn-info" class="liten"></div>
-      <div id="dygn-diagram" class="diagram"></div>
+      <div class="forklaring" id="forklaring">
+        <span><i class="ruta klar"></i>Klart pris</span>
+        <span><i class="ruta prog"></i>Vår prognos</span>
+      </div>
+      <div id="oversikt-diagram" class="diagram"></div>
+      <p id="oversikt-info" class="liten"></p>
     </section>
 
     <section>
-      <h2>Bästa tid att köra</h2>
-      <p class="liten">Tvätt, disk, elbil eller bastu: den billigaste starttiden de kommande dygnen.</p>
-      <div class="flikar" id="langder">
-        <button class="flik" data-t="1">1 h</button>
-        <button class="flik vald" data-t="2">2 h</button>
-        <button class="flik" data-t="3">3 h</button>
-        <button class="flik" data-t="4">4 h</button>
-        <button class="flik" data-t="8">8 h</button>
-      </div>
-      <div id="basta"></div>
-    </section>
-
-    <section>
-      <h2>Kommande 10 dygn</h2>
+      <h2>Dag för dag</h2>
       <p class="liten">Dygnets snittpris. Tryck på ett dygn för att se timmarna.</p>
       <div id="dagar"></div>
     </section>
 
     <section>
-      <h2>Hur säker är prognosen?</h2>
+      <h2>Bästa tid att köra</h2>
+      <p class="liten">Hur länge ska maskinen gå? Appen letar upp den billigaste starttiden de kommande dygnen.</p>
+      <div class="flikar" id="langder">
+        <button class="flik" data-t="1">1 timme</button>
+        <button class="flik" data-t="2">2 timmar</button>
+        <button class="flik" data-t="3">3 timmar</button>
+        <button class="flik" data-t="4">4 timmar</button>
+        <button class="flik" data-t="8">8 timmar</button>
+      </div>
+      <p class="liten" id="langd-exempel"></p>
+      <div id="basta"></div>
+    </section>
+
+    <section id="om">
+      <h2>Om vår prognos</h2>
+      <p class="liten" id="om-zon" hidden></p>
+      <h3>Så görs den</h3>
+      <p class="text">Varje förmiddag, innan Nord Pool håller sin auktion, räknar vår modell ut elpriset timme för timme
+        tio dygn framåt. Den har lärt sig av flera års priser och väger in väderprognoser för vind, temperatur och sol,
+        planerade stopp i kärnkraften, vattnet i Norges magasin, begränsningar i elnätet mellan områdena och prisläget
+        i grannländerna.</p>
+      <h3>Klart pris eller prognos?</h3>
+      <p class="text">Nord Pool publicerar morgondagens riktiga priser runt kl 13. De visas med fyllda staplar och
+        märks <span class="etikett klart">Klart pris</span>. Allt längre fram är vår gissning, med ljusare staplar och
+        märkt <span class="etikett">Prognos</span>. Ju längre fram, desto osäkrare.</p>
+      <h3>Hur säker är den?</h3>
       <p class="liten" id="sakerhet-text"></p>
       <div id="sakerhet"></div>
+      <p class="text">Alla prognoser sparas och jämförs öppet med det riktiga priset på 8bitcat.github.io/elprisprognos.</p>
+      <p id="uppdaterad" class="liten"></p>
     </section>
 
     <footer>
-      <p id="uppdaterad" class="liten"></p>
-      <p class="liten">Spotpris i elområde 3 (Stockholm, Göteborg, Mellansverige) utan nätavgift och energiskatt.
-        Riktiga priser: Nord Pool via elprisetjustnu.se. Prognosen görs varje förmiddag före Nord Pools auktion
-        och jämförs öppet mot facit.</p>
+      <p class="liten" id="omrade-text"></p>
     </footer>
   </main>
 
   <div id="ark" class="ark" hidden>
     <div class="ark-inner">
       <h2>Inställningar</h2>
-      <label class="val"><span>Visa pris med moms (25 %)</span><input type="checkbox" id="moms"></label>
       <button id="integritetsval" class="knapp" hidden>Integritetsval för annonser</button>
       <button id="integritet" class="knapp">Integritetspolicy</button>
       <p class="liten">Appen sparar inga uppgifter om dig. Annonserna kommer från Google AdMob.</p>
