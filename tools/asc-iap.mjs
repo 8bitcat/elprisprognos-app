@@ -32,7 +32,7 @@ async function call(method, path, body) {
 async function alla(path) { const out = []; let next = path; while (next) { const j = await call('GET', next); out.push(...(j.data || [])); next = j.links?.next || null; } return out; }
 const tyst404 = (p) => p.catch((e) => { if (e.status === 404) return null; throw e; });
 
-const REVIEW = 'Non-consumable, one-time unlocks of the price forecast horizon. Open the gear icon (top right) → "Lås upp prognosen", or tap a locked day ("🔒 Lås upp") in "Dag för dag". FORECAST 4/7/10 DAYS unlock the hourly forecast 4, 7 or 10 days ahead in all four zones; the forecast 3 days ahead is always free, and everything is free for the first 14 days after install. The UPGRADE products (4→7, 4→10, 7→10 days) are only offered to users who already own the lower level and cost the difference. "Återställ köp" in the same sheet restores purchases. No subscriptions, nothing random.';
+const REVIEW = 'Non-consumable, one-time unlocks of the price forecast horizon. Open the gear icon (top right) → "Lås upp prognosen", or tap a locked day ("🔒 Lås upp") in "Dag för dag". FORECAST 4/7/10 DAYS unlock the hourly forecast 4, 7 or 10 days ahead in all four zones; today, tomorrow and the day after tomorrow are always free, and everything is free for the first 14 days after install. The UPGRADE products (4→7, 4→10, 7→10 days) are only offered to users who already own the lower level and cost the difference. "Återställ köp" in the same sheet restores purchases. No subscriptions, nothing random.';
 const SKU = 'io.eightbitcat.elprisprognos.';
 const LOC = { sv: 'sv' };
 // namn ≤ 30, beskrivning ≤ 45 tecken. Priser i SEK (Sverige är basland och enda landet), Apple väljer närmaste prispunkt.

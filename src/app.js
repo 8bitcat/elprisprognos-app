@@ -764,7 +764,7 @@
   let kopt = las('kopt', { niva: 0 });
   let butikPriser = null;   // sku → Apples prissträng («9,00 kr»), när produkterna är hämtade
   const butik = () => plug('NativePurchases');
-  const kopInst = () => ({ betalning: false, provdagar: 14, gratisDygn: 3, ...(D.app || {}) });
+  const kopInst = () => ({ betalning: false, provdagar: 14, gratisDygn: 2, ...(D.app || {}) });
   const provKvar = () => kopInst().provdagar - Math.floor((Date.now() - Date.parse(las('forstaStart', new Date().toISOString()))) / 864e5);
   const kopPa = () => !!(kopInst().betalning && butik() && butikPriser);
   // hur många dygn framåt prognosen visas (Infinity = allt)
@@ -821,7 +821,7 @@
     const n = kopt.niva, k = provKvar();
     const lage = n >= 10 ? 'Du har låst upp hela prognosen, 10 dygn framåt. Tack!'
       : n ? `Du har låst upp prognosen ${n} dygn framåt.`
-        : k > 0 ? `Provperiod: hela prognosen är gratis i ${k} ${k === 1 ? 'dag' : 'dagar'} till.` : `Prognosen ${kopInst().gratisDygn} dygn framåt är alltid gratis.`;
+        : k > 0 ? `Provperiod: hela prognosen är gratis i ${k} ${k === 1 ? 'dag' : 'dagar'} till.` : (kopInst().gratisDygn === 2 ? 'Idag, imorgon och i övermorgon är alltid gratis.' : `Prognosen ${kopInst().gratisDygn} dygn framåt är alltid gratis.`);
     $('#kop-inst-text').textContent = lage;
     $('#kop-inst-knapp').hidden = n >= 10;
     $('#kop-text').textContent = `${lage} ${n >= 10 ? '' : 'Med ett engångsköp ser du prognosen längre fram, i alla elområden. Köpet gäller för alltid på alla dina enheter med samma Apple-ID.'}`;
