@@ -503,7 +503,7 @@
   // Så träffsäker är prognosen (Carl 12-03): välj elområde och imorgon / 7 / 10 dygn. Stort tal = hur mycket timpriset
   // i snitt missar (procent). Staplarna = resan från en enkel regel till idag, för SE3 som alla områden bygger på.
   // Inga modellnamn i appen: där vi lade till den andra modellen står det «Uppgraderad modell».
-  let trZon = null, trH = las('trH', 10);
+  let trZon = null, trH = las('trH', 10), trEnhet = las('trEnhet', 'procent');
   function trafftal(z, n) {
     const Z = D.sakerhet?.zoner?.[z];
     if (!Z) return null;
@@ -517,45 +517,60 @@
     const T = D.traning, sek = $('#traning');
     if (!T?.resa?.length) { sek.hidden = true; return; }
     sek.hidden = false;
-    const z = trZon || zon, n = trH;
+    const z = trZon || zon, n = trH, N = String(n);
+    const Zs = D.sakerhet?.zoner?.[z], egen = z !== 'SE3' && Zs?.resa?.length;
+    // i öre (Carl 12-03: «vi också visa i ören»): SE3 jämförs skarpt på samma timmar, övriga i efterhand
+    const iOre = trEnhet === 'ore' && (egen || Zs?.resa_ore?.length);
     document.querySelectorAll('#tr-zon [data-z]').forEach((b) => b.classList.toggle('vald', b.dataset.z === z));
     document.querySelectorAll('#tr-h [data-h]').forEach((b) => b.classList.toggle('vald', +b.dataset.h === n));
+    document.querySelectorAll('#tr-enhet [data-e]').forEach((b) => b.classList.toggle('vald', b.dataset.e === (iOre ? 'ore' : 'procent')));
     const nar = n === 1 ? 'för imorgon' : `i snitt ${n} dygn framåt`;
-    const t = trafftal(z, n);
-    $('#tr-procent').textContent = t ? `${Math.round(t.procent)} %` : '–';
-    $('#tr-under').textContent = t ? `så mycket missar timpriset i ${z} ${nar}` + (t.skarpt ? `, mätt skarpt sedan ${datum.format(middag(t.fran)).replace(/\.$/, '')}.`
-      : `, mätt i efterhand på ${MAN[+t.period.fran.slice(5, 7) - 1]} ${t.period.fran.slice(0, 4)}–${MAN[+t.period.till.slice(5, 7) - 1]} ${t.period.till.slice(0, 4)}.`) : '';
-    // resan: en stapel per steg, värdet ovanför och namnet under
+    const datumText = (d) => datum.format(middag(d)).replace(/\.$/, '');
+    const period = (P) => `${MAN[+P.fran.slice(5, 7) - 1]} ${P.fran.slice(0, 4)}–${MAN[+P.till.slice(5, 7) - 1]} ${P.till.slice(0, 4)}`;
     // staplarna följer valt elområde (Carl 12-03): SE1/SE2/SE4 har sin egen resa, mätt i efterhand som det stora talet
-    const Zs = D.sakerhet?.zoner?.[z], egen = z !== 'SE3' && Zs?.resa?.length;
-    const steg = (egen ? Zs.resa : T.resa).filter((r) => r.h?.[String(n)] != null);
+    const steg = (iOre ? (egen ? Zs.resa : Zs.resa_ore).filter((r) => r.ore?.[N] != null)
+      : (egen ? Zs.resa : T.resa).filter((r) => r.h?.[N] != null));
+    const varde = (r) => (iOre ? r.ore[N] : r.h[N]);
+    const visa = (v) => (iOre ? `± ${ore(v)} öre` : `${Math.round(v)} %`);
+    if (iOre) {
+      const sist = steg[steg.length - 1];
+      $('#tr-procent').textContent = sist ? `± ${ore(varde(sist))}` : '–';
+      $('#tr-under').textContent = sist ? `öre/kWh missar timpriset i ${z} ${nar}` + (egen ? `, mätt i efterhand på ${period(Zs.jamforbar)}.` : `, mätt skarpt sedan ${datumText(sist.fran)}.`) : '';
+    } else {
+      const t = trafftal(z, n);
+      $('#tr-procent').textContent = t ? `${Math.round(t.procent)} %` : '–';
+      $('#tr-under').textContent = t ? `så mycket missar timpriset i ${z} ${nar}` + (t.skarpt ? `, mätt skarpt sedan ${datumText(t.fran)}.` : `, mätt i efterhand på ${period(t.period)}.`) : '';
+    }
+    // resan: en stapel per steg, värdet ovanför och namnet under
     const B = 340, H = 170, V = 6, U = 30, Tp = 16;
-    const max = Math.max(...steg.map((r) => r.h[String(n)])) * 1.12;
-    const bw = (B - V * 2) / steg.length;
+    const max = Math.max(...steg.map(varde)) * 1.12;
+    const bw = (B - V * 2) / Math.max(steg.length, 1);
     const svg = el('svg', { viewBox: `0 0 ${B} ${H}`, role: 'img', 'aria-label': 'Prognosfelet från första modellen till idag' });
     steg.forEach((r, i) => {
-      const v = r.h[String(n)], x0 = V + i * bw, hh2 = ((H - U - Tp) * v) / max, y0 = H - U - hh2;
+      const v = varde(r), x0 = V + i * bw, hh2 = ((H - U - Tp) * v) / max, y0 = H - U - hh2;
       svg.append(el('rect', { class: 'resa-stapel' + (r.typ === 'skarpt' || r.typ === 'idag' ? ' idag' : ''), x: x0 + 5, y: y0, width: bw - 10, height: hh2, rx: 3 }));
-      svg.append(el('text', { class: 'resa-varde', x: x0 + bw / 2, y: y0 - 4, 'text-anchor': 'middle' }, `${v.toLocaleString('sv-SE', { maximumFractionDigits: 0 })} %`));
+      svg.append(el('text', { class: 'resa-varde', x: x0 + bw / 2, y: y0 - 4, 'text-anchor': 'middle' }, visa(v)));
       const ord = r.namn.split(' ');
       const rad1 = ord.length > 1 && r.namn.length > 9 ? ord[0] : r.namn, rad2 = rad1 === r.namn ? '' : ord.slice(1).join(' ');
       svg.append(el('text', { class: 'resa-namn', x: x0 + bw / 2, y: H - U + 12, 'text-anchor': 'middle' }, rad1));
       if (rad2) svg.append(el('text', { class: 'resa-namn', x: x0 + bw / 2, y: H - U + 22, 'text-anchor': 'middle' }, rad2));
     });
     $('#traning-diagram').replaceChildren(svg);
-    const forst = steg[0]?.h[String(n)], sist = steg[steg.length - 1]?.h[String(n)];
+    const forst = steg[0] && varde(steg[0]), sist = steg.length && varde(steg[steg.length - 1]);
     const idag = steg.find((r) => r.typ === 'skarpt');
-    const fran = `Från ${Math.round(forst)} % med en enkel regel till ${Math.round(sist)} % idag (${nar}, ${z}). `;
-    if (egen) {
-      // låga priser ger höga procent: visa felet i öre bredvid
+    const fran = forst && sist ? `Från ${visa(forst)} med en enkel regel till ${visa(sist)} idag (${nar}, ${z}). ` : '';
+    if (iOre && !egen) {
+      $('#traning-text').textContent = fran + `Alla steg är mätta skarpt på samma timmar sedan ${datumText(idag?.fran || steg[0].fran)}. `
+        + 'Felet i öre följer prisnivån: när elen är dyr, som nu i vinter, blir missarna fler öre.';
+    } else if (egen) {
       const dy = (Zs.jamforbar?.dygn || []).filter((r) => r.h <= n), oreFel = dy.length ? dy.reduce((a, r) => a + r.medelfel, 0) / dy.length : null;
-      $('#traning-text').textContent = (forst && sist ? fran : '') + `${z}:s prognos räknas från SE3-prognosen, och alla steg är mätta i efterhand på samma period. `
-        + (oreFel == null ? '' : (z === 'SE4' ? '' : `${z} har ofta låga priser, så några öres miss blir många procent: `)
+      $('#traning-text').textContent = fran + `${z}:s prognos räknas från SE3-prognosen, och alla steg är mätta i efterhand på samma period. `
+        + (iOre || oreFel == null ? '' : (z === 'SE4' ? '' : `${z} har ofta låga priser, så några öres miss blir många procent: `)
           + `${z === 'SE4' ? 'I' : 'i'} öre missar dygnets snittpris i snitt ± ${ore(oreFel)} öre.`);
     } else {
-      $('#traning-text').textContent = (forst && sist ? fran : '')
+      $('#traning-text').textContent = fran
         + 'Stegen fram till version 4 är mätta på samma period i efterhand; «Idag» är felet i de skarpa prognoserna'
-        + (idag?.fran ? ` sedan ${datum.format(middag(idag.fran)).replace(/\.$/, '')}.` : '.');
+        + (idag?.fran ? ` sedan ${datumText(idag.fran)}.` : '.');
     }
     $('#tr-varv').textContent = talKort(T.varv);
     $('#tr-trad').textContent = talKort(T.trad);
@@ -734,6 +749,7 @@
   $('#notis-hog').addEventListener('change', (e) => slaPaNotis(e.target, 'notisHog'));
   document.querySelectorAll('#tr-zon [data-z]').forEach((b) => b.addEventListener('click', () => { trZon = b.dataset.z; ritaTraning(); }));
   document.querySelectorAll('#tr-h [data-h]').forEach((b) => b.addEventListener('click', () => { trH = +b.dataset.h; spara('trH', trH); ritaTraning(); }));
+  document.querySelectorAll('#tr-enhet [data-e]').forEach((b) => b.addEventListener('click', () => { trEnhet = b.dataset.e; spara('trEnhet', trEnhet); ritaTraning(); }));
   const pv = $('#paverkan-ark');
   const oppnaPv = () => { if (!D.paverkan) return; ritaPaverkan(); pv.hidden = false; pv.querySelector('.ark-inner').scrollTop = 0; if (bannerUppe) plug('AdMob')?.hideBanner().catch(() => {}); };
   $('#laget').addEventListener('click', oppnaPv);
