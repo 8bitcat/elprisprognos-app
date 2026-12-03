@@ -127,3 +127,9 @@ footer { padding: 4px 4px 0; }
 .diagram .kolumn-basta { fill: var(--gron); opacity: .32; }
 .diagram .basta-etikett { font-size: 9.5px; font-weight: 700; fill: var(--gron); }
 #basta-diagram { margin: 2px 0 6px; }
+/* bästa tid: när på dygnet */
+.fraga { margin-top: 2px; }
+.perioder { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 8px; }
+.perioder .flik { padding: 5px 2px; font-size: 12.5px; line-height: 1.2; border-radius: 12px; }
+.perioder .flik small { display: block; font-size: 10.5px; opacity: .8; }
+.diagram .utanfor { opacity: .35; }

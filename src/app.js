@@ -51,6 +51,16 @@
   let moms = las('moms', false);
   let zon = ZONER.includes(las('zon', PROGNOSZON)) ? las('zon', PROGNOSZON) : PROGNOSZON;
   let langd = las('langd', 2);
+  // när på dygnet maskinen får gå (Carl 12-04: «välja dagtid 06–20, förmiddag, eftermiddag eller kväll, eller natt»)
+  const PERIODER = {
+    alla: { namn: 'Hela dygnet', ok: () => true },
+    dag: { namn: 'dagtid (06–20)', ok: (t) => t >= 6 && t < 20 },
+    fm: { namn: 'förmiddagen (06–12)', ok: (t) => t >= 6 && t < 12 },
+    em: { namn: 'eftermiddagen (12–18)', ok: (t) => t >= 12 && t < 18 },
+    kvall: { namn: 'kvällen (18–22)', ok: (t) => t >= 18 && t < 22 },
+    natt: { namn: 'natten (22–06)', ok: (t) => t >= 22 || t < 6 },
+  };
+  let period = PERIODER[las('period', 'alla')] ? las('period', 'alla') : 'alla';
   let spann = las('spann', 7);                 // 7 = sju dygn, 0 = alla dygn prognosen räcker
   const ore = (sek) => Math.round(sek * 100 * (moms ? 1.25 : 1));
   const prognosFor = () => D.senaste?.[zon] || null;
@@ -354,7 +364,7 @@
     // samma dygn som översikten (7 eller alla), så att förslaget och diagrammet stämmer med det man ser ovanför
     const { dagar } = valdaDagar(S);
     const fram = S.lista.filter((r) => Date.parse(r.slut) > timStart.getTime() && dagar.includes(r.dag));
-    const L = langd, ut = $('#basta'), mal = $('#basta-diagram');
+    const L = langd, ut = $('#basta'), mal = $('#basta-diagram'), P = PERIODER[period];
     mal.replaceChildren();
     if (fram.length < L) { ut.innerHTML = '<p class="liten">Inte tillräckligt med priser än.</p>'; return; }
     const fonster = [];
@@ -362,10 +372,16 @@
       const del = fram.slice(i, i + L);
       // bara sammanhängande timmar (sommartid kan ge hål)
       if (Date.parse(del[L - 1].start) - Date.parse(del[0].start) !== (L - 1) * 36e5) continue;
-      fonster.push({ start: del[0], slut: del[L - 1], pris: medel(del.map((r) => r.pris)), riktigt: del.every((r) => r.riktigt) });
+      fonster.push({ start: del[0], slut: del[L - 1], pris: medel(del.map((r) => r.pris)), riktigt: del.every((r) => r.riktigt), iPerioden: del.every((r) => P.ok(r.tim)) });
     }
     if (!fonster.length) { ut.innerHTML = '<p class="liten">Inte tillräckligt med priser än.</p>'; return; }
-    const nuF = fonster[0];
+    const nuF = fonster[0];                     // «starta nu» jämförs alltid med just nu, oavsett vald tid på dygnet
+    if (!fonster.some((f) => f.iPerioden)) {
+      const P2 = PERIODER[period];
+      ut.innerHTML = `<p class="liten">${L} ${L === 1 ? 'timme' : 'timmar'} får inte plats under ${P2.namn}. Välj en kortare tid eller en annan del av dygnet.</p>`;
+      return;
+    }
+    fonster.splice(0, fonster.length, ...fonster.filter((f) => f.iPerioden));
     const perDag = new Map();
     for (const f of fonster) { const d = f.start.dag; if (!perDag.has(d) || f.pris < perDag.get(d).pris) perDag.set(d, f); }
     const basta = fonster.reduce((a, f) => (f.pris < a.pris ? f : a));
@@ -388,7 +404,7 @@
       rader, dagar, H: 150, etikett: `Billigaste starttiderna för ${L} ${L === 1 ? 'timme' : 'timmar'}`,
       stapel: (r) => bastaTim.has(r.start) ? { klass: 'stapel-basta', fill: 'var(--gron)' }
         : dagsTim.has(r.start) ? { klass: 'stapel-forslag', fill: 'var(--gron)' }
-          : { klass: 'stapel-gra', fill: 'var(--gra)' },
+          : { klass: P.ok(r.tim) ? 'stapel-gra' : 'stapel-gra utanfor', fill: 'var(--gra)' },
       fore: ({ svg, x, H, U, T }) => {
         // en grön kolumn bakom varje förslag (minst 4 punkter bred, så att 1 timme syns), starkare för den billigaste
         for (const f of [...perDag.values()]) {
@@ -439,6 +455,7 @@
     document.querySelectorAll('#zoner [data-z]').forEach((b) => b.classList.toggle('vald', b.dataset.z === zon));
     document.querySelectorAll('#spann [data-n]').forEach((b) => b.classList.toggle('vald', +b.dataset.n === spann));
     document.querySelectorAll('#langder [data-t]').forEach((b) => b.classList.toggle('vald', +b.dataset.t === langd));
+    document.querySelectorAll('#perioder [data-p]').forEach((b) => b.classList.toggle('vald', b.dataset.p === period));
     const m = $('#moms'); m.textContent = moms ? 'inkl. moms' : 'exkl. moms'; m.setAttribute('aria-pressed', String(moms)); m.classList.toggle('vald', moms);
   }
   function rita() {
@@ -500,6 +517,9 @@
   $('#moms').addEventListener('click', () => { moms = !moms; spara('moms', moms); rita(); });
   document.querySelectorAll('#spann [data-n]').forEach((b) => b.addEventListener('click', () => {
     spann = +b.dataset.n; spara('spann', spann); ritaVal(); const S = serie(); ritaOversikt(S); ritaBasta(S);
+  }));
+  document.querySelectorAll('#perioder [data-p]').forEach((b) => b.addEventListener('click', () => {
+    period = b.dataset.p; spara('period', period); ritaVal(); ritaBasta(serie());
   }));
   document.querySelectorAll('#langder [data-t]').forEach((b) => b.addEventListener('click', () => {
     langd = +b.dataset.t; spara('langd', langd); ritaVal(); ritaBasta(serie());
