@@ -61,9 +61,33 @@ https://8bitcat.github.io/elprisprognos/
 
 **Notes** (till App Review, högst 4 000)
 ```
-Elprisprognos shows the current spot electricity price in Swedish bidding zone SE3 (Nord Pool day-ahead, via elprisetjustnu.se) and our own 10-day price forecast, which is published as an open API at https://8bitcat.github.io/elprisprognos/ and evaluated publicly against actual prices. The app is in Swedish.
+1. SCREEN RECORDING
+Attached to this submission (App Review Information → Attachment). Recorded on a physical iPhone running the latest iOS, starting with launching the app. The app has no accounts, no user-generated content and no paid content, so those flows do not exist.
 
-No login is needed. A Google AdMob banner is shown below the price gauge; Google's consent form (EU/EEA/UK) and Apple's App Tracking Transparency prompt are shown before the first ad. The consent choice can be changed under the gear icon → "Integritetsval för annonser".
+2. PURPOSE AND AUDIENCE
+Since 2025 most Swedish households pay a variable electricity price that changes every 15 minutes (Nord Pool day-ahead spot price). Prices for tomorrow are only published around 13:00, so people cannot plan further ahead. Elprisprognos shows the current price in bidding zone SE3 (Stockholm, Gothenburg and central Sweden), all quarter-hour prices for today and tomorrow, and our own forecast hour by hour 10 days ahead. It tells the user when it is cheapest to run the washing machine, dishwasher or charge an electric car, and how much they save compared with starting now. Every forecast is stored and compared with the actual price, and the app shows how accurate the forecast has been. Audience: Swedish households and small businesses with a variable electricity contract. The app is in Swedish.
 
-The app needs an internet connection to fetch prices; the latest data is cached on the device so it also opens offline.
+3. HOW TO USE IT
+No login, setup or sample files are needed.
+- On first launch Google's ad consent form and Apple's App Tracking Transparency prompt appear (either answer works).
+- Top: the price gauge for the current quarter hour (cheap/normal/expensive) and the cheapest coming hour. The ad banner is directly below it.
+- "Idag" / "Imorgon": chart of all quarter-hour prices. Before 13:00 tomorrow shows our forecast.
+- "Bästa tid att köra": pick 1, 2, 3, 4 or 8 hours to get the cheapest start time.
+- "Kommande 10 dygn": daily average, cheapest and most expensive hour, uncertainty band.
+- "Hur säker är prognosen": average error 1–10 days ahead.
+- Gear icon (top right): show prices incl. VAT, change ad consent ("Integritetsval för annonser"), privacy policy, version.
+The app needs internet to fetch prices; the latest data is cached so it also opens offline.
+
+4. EXTERNAL SERVICES
+- elprisetjustnu.se: free public API with actual Nord Pool day-ahead prices for SE3.
+- GitHub Pages (8bitcat.github.io/elprisprognos): hosts our forecast and accuracy data (JSON), the privacy policy and the support page. The forecast is computed by us once a day from public data (Open-Meteo/ECMWF weather forecasts, ENTSO-E, Nord Pool UMM, NVE reservoir levels).
+- GitHub Releases: content updates of the app's bundled HTML/JS/CSS (same features and purpose, guideline 3.3.1(B)); the app never executes code outside its web view.
+- Google AdMob and Google User Messaging Platform: banner ad and consent.
+No authentication, payment or AI services are used.
+
+5. REGIONAL DIFFERENCES
+The app is only distributed in Sweden and only covers bidding zone SE3. It works the same everywhere. Google's consent form is shown because Sweden is in the EU/EEA.
+
+6. REGULATED INDUSTRY / THIRD-PARTY MATERIAL
+Not applicable. The app is informational: it does not sell electricity, give financial advice or let users trade. Spot prices are public market data from Nord Pool, fetched from elprisetjustnu.se's free public API; the forecast and all graphics are our own work.
 ```

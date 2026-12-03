@@ -10,7 +10,8 @@
 //   node tools/asc-app.mjs ny-version [--direkt]  skapa versionen i package.json appVersion (--direkt = släpps när godkänd)
 //   node tools/asc-app.mjs bygge       koppla senaste bygget i ASC till versionen som fylls i
 //   node tools/asc-app.mjs allt        info + version + bilder + granskning + pris (+ bygge om det finns)
-//   node tools/asc-app.mjs skicka      Add for Review – körs BARA när Carl sagt till
+//   node tools/asc-app.mjs film <fil>  skärminspelningen som bilaga till App Review (krävs sedan Apples 2.1-svar 12-03)
+//   node tools/asc-app.mjs skicka      Add for Review – körs BARA när Carl sagt till (skickar in igen efter avvisning)
 //   --bundle <id>   annan app (t.ex. io.eightbitcat.pixelcity) – bara för koll
 // App Privacy (reklamdata från AdMob) går inte via API:t – app/tools/apple-privacy.rb gör det med Carls Apple ID-session.
 import fs from 'fs';
@@ -257,10 +258,49 @@ async function bygge() {
   console.log(`✓ bygge ${b.attributes.version} (${b.attributes.uploadedDate?.slice(0, 10)}) kopplat till ${v.attributes.versionString}`);
   return true;
 }
+// skärminspelningen till App Review (Apple 12-03, Guideline 2.1: «a screen recording captured on a physical device»)
+// laddas upp som bilaga under App Review Information. Gamla bilagor tas bort först.
+//   node tools/asc-app.mjs film <fil.mov|mp4>
+async function film() {
+  const fil = args.find((a, i) => i > 0 && !a.startsWith('--') && a !== cmd);
+  if (!fil || !fs.existsSync(fil)) throw new Error('ange filen: node tools/asc-app.mjs film <fil.mov>');
+  const app = await appen(), v = await versionAv(app);
+  const rd = await tyst404(call('GET', `/v1/appStoreVersions/${v.id}/appStoreReviewDetail`));
+  if (!rd?.data) throw new Error('ingen App Review-information – kör granskning först');
+  for (const g of await alla(`/v1/appStoreReviewDetails/${rd.data.id}/appStoreReviewAttachments`)) {
+    await call('DELETE', `/v1/appStoreReviewAttachments/${g.id}`); console.log(`- gammal bilaga borttagen: ${g.attributes.fileName}`);
+  }
+  const buf = fs.readFileSync(fil), fileName = path.basename(fil);
+  const r = await call('POST', '/v1/appStoreReviewAttachments', { data: { type: 'appStoreReviewAttachments', attributes: { fileName, fileSize: buf.length }, relationships: { appStoreReviewDetail: rel('appStoreReviewDetails', rd.data.id) } } });
+  for (const op of r.data.attributes.uploadOperations) {
+    const h = {}; for (const x of op.requestHeaders) h[x.name] = x.value;
+    const u = await fetch(op.url, { method: op.method, headers: h, body: buf.subarray(op.offset, op.offset + op.length) });
+    if (!u.ok) throw new Error(`uppladdningen av ${fileName}: ${u.status} ${await u.text()}`);
+  }
+  await call('PATCH', `/v1/appStoreReviewAttachments/${r.data.id}`, { data: { type: 'appStoreReviewAttachments', id: r.data.id, attributes: { uploaded: true, sourceFileChecksum: crypto.createHash('md5').update(buf).digest('hex') } } });
+  for (let i = 0; i < 40; i++) {
+    await new Promise((res) => setTimeout(res, 3000));
+    const st = (await call('GET', `/v1/appStoreReviewAttachments/${r.data.id}`)).data.attributes.assetDeliveryState;
+    if (st?.state === 'COMPLETE') { console.log(`✓ film uppladdad: ${fileName} (${(buf.length / 1e6).toFixed(1)} MB)`); return; }
+    if (st?.state === 'FAILED') throw new Error(`filmen avvisades: ${JSON.stringify(st.errors)}`);
+  }
+  throw new Error('filmen blev inte klar inom två minuter – kör koll senare');
+}
 async function skicka() {
   const app = await appen(), v = await versionAv(app);
   const b = await tyst404(call('GET', `/v1/appStoreVersions/${v.id}/build`));
   if (!b?.data) throw new Error('inget bygge kopplat – kör bygge först');
+  // efter en avvisning (state UNRESOLVED_ISSUES) skickas samma inskick in igen: markera de avvisade delarna som
+  // åtgärdade och sätt submitted igen (motsvarar «Resubmit to App Review» i ASC)
+  const olost = (await alla(`/v1/reviewSubmissions?filter[app]=${app.id}&filter[platform]=IOS&limit=50`)).find((r) => r.attributes.state === 'UNRESOLVED_ISSUES');
+  if (olost) {
+    for (const it of await alla(`/v1/reviewSubmissions/${olost.id}/items?limit=50`)) {
+      if (it.attributes.state === 'REJECTED') await call('PATCH', `/v1/reviewSubmissionItems/${it.id}`, { data: { type: 'reviewSubmissionItems', id: it.id, attributes: { resolved: true } } });
+    }
+    await call('PATCH', `/v1/reviewSubmissions/${olost.id}`, { data: { type: 'reviewSubmissions', id: olost.id, attributes: { submitted: true } } });
+    console.log(`✓ inskickad igen till App Review: ${v.attributes.versionString} med bygge ${b.data.attributes.version} (inskick ${olost.id.slice(0, 8)})`);
+    return;
+  }
   // 1. ett utkast till inskick (återanvänd ett osänt, så att omförsök inte lämnar nya utkast efter sig)
   const utkast = (await alla(`/v1/reviewSubmissions?filter[app]=${app.id}&filter[platform]=IOS&limit=50`)).filter((r) => r.attributes.state === 'READY_FOR_REVIEW');
   const rs = utkast[0] || (await call('POST', '/v1/reviewSubmissions', { data: { type: 'reviewSubmissions', attributes: { platform: 'IOS' }, relationships: { app: rel('apps', app.id) } } })).data;
@@ -285,6 +325,6 @@ async function skicka() {
   console.log(`✓ inskickad till App Review: ${v.attributes.versionString} med bygge ${b.data.attributes.version}`);
 }
 
-const K = { koll, info, version, bilder, granskning, pris, bygge, skicka, 'ny-version': nyVersion, allt: async () => { await info(); await version(); await bilder(); await granskning(); await pris(); await bygge(); console.log('App Privacy (reklamdata): ruby tools/apple-privacy.rb. Skicka in först på Carls ja: node tools/asc-app.mjs skicka'); } };
+const K = { koll, info, version, bilder, granskning, pris, bygge, skicka, film,'ny-version': nyVersion, allt: async () => { await info(); await version(); await bilder(); await granskning(); await pris(); await bygge(); console.log('App Privacy (reklamdata): ruby tools/apple-privacy.rb. Skicka in först på Carls ja: node tools/asc-app.mjs skicka'); } };
 if (!K[cmd]) { console.log('okänt kommando', cmd); process.exit(1); }
 await K[cmd]();
