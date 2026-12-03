@@ -95,6 +95,10 @@
         ]))),
         ...ZONER.flatMap((z) => [hamtaPriser(idag, z), hamtaPriser(imorgon, z)]),
       ]);
+      const [paverkan, traning] = await Promise.all([
+        hamta(String(CFG.api || '').replace(/SE\d\/?$/, 'paverkan.json')).catch(() => null),
+        hamta(apiFor('SE3') + 'traning.json').catch(() => null),
+      ]);
       const senaste = {}, traff = {};
       ZONER.forEach((z, i) => {
         senaste[z] = prog[i][0] || D.senaste?.[z] || null;
@@ -109,7 +113,7 @@
         }
       });
       const nagot = prog.some((x) => x[0]) || p.some(Boolean);
-      D = { senaste, traff, priser, hamtad: nagot ? new Date().toISOString() : D.hamtad };
+      D = { senaste, traff, priser, paverkan: paverkan || D.paverkan, traning: traning || D.traning, hamtad: nagot ? new Date().toISOString() : D.hamtad };
       spara('cache3', D);
       rita();
     } finally { hamtar = false; }
@@ -426,8 +430,12 @@
   function modellTraff() {
     const t = D.traff?.[zon], m = prognosFor()?.huvudmodell?.timme;
     if (!t?.dygn) return null;
-    const dygn = t.dygn[m] || t.dygn.ensemble3 || Object.values(t.dygn)[0];
-    return dygn ? { dygn, period: t.period || {}, kalla: t.kalla } : null;
+    // en ny huvudmodell (v4 12-02) har få skarpa mätningar: per prognoslängd används den när den mätts minst 10
+    // morgnar, annars förra huvudmodellen (ensemble3) – annars blev det «± 9» för imorgon och inget för resten
+    const reserv = t.dygn.ensemble3 || Object.values(t.dygn)[0] || [];
+    const egen = t.dygn[m] || [];
+    const dygn = reserv.map((r) => { const e = egen.find((x) => x.h === r.h); return e && (e.antal || 0) >= 10 ? e : r; });
+    return dygn.length ? { dygn, period: t.period || {}, kalla: t.kalla } : null;
   }
   function felPerH() {
     const mt = modellTraff(), ut = {};
@@ -450,6 +458,122 @@
       <span class="stapel"><i style="right:${100 - (ore(r.medelfel) / tak) * 100}%"></i></span><span>± ${ore(r.medelfel)} öre</span></div>`).join('');
   }
 
+
+  // ---------- läget: det som påverkar priset (api/v1/paverkan.json, validerat mot historiken) ----------
+  const NIVANAMN = { mycket: 'Mycket stor påverkan', stor: 'Stor påverkan', viss: 'Viss påverkan', normal: 'Normalt', positiv: 'Sänker priset' };
+  const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function ritaLaget() {
+    // raden står alltid kvar (samma höjd), så att reklamen under huvudet aldrig hamnar över den
+    const P = D.paverkan;
+    if (!P?.faktorer?.length) { $('#laget-faktorer').textContent = D.hamtad ? 'inte tillgängligt just nu' : 'hämtas …'; $('#laget-varning').textContent = ''; return; }
+    $('#laget-faktorer').innerHTML = P.faktorer.map((f) => `<span class="fk"><span class="ik">${esc(f.ikon)}</span>${esc(f.kort)}<i class="prick ${esc(f.niva)}"></i></span>`).join('');
+    const v = $('#laget-varning');
+    v.className = 'varning ' + (P.antal_upp ? P.samlat : 'positiv');
+    v.textContent = P.antal_upp ? `⚠ ${P.antal_upp} ›` : '✓ ›';
+  }
+  function ritaPaverkan() {
+    const P = D.paverkan;
+    if (!P) return;
+    const pr = P.prognos;
+    if (pr) {
+      const e = Math.round(pr.mot_normalt * 100);
+      const farg = e >= 10 ? 'var(--rod)' : e <= -10 ? 'var(--gron)' : 'var(--text)';
+      $('#pv-prognos').innerHTML = `Vår prognos för de närmaste ${pr.dygn} dygnen i SE3: <b>${ore(pr.snitt)} öre/kWh</b> i snitt, `
+        + `<b style="color:${farg}">${e > 0 ? e + ' % över' : e < 0 ? -e + ' % under' : 'i nivå med'}</b> det normala för månaden (${ore(pr.normalt)} öre).`;
+    }
+    $('#pv-lista').innerHTML = (P.handelser || []).map((h) => `<div class="hl ${esc(h.niva)}">
+      <span class="niva">${esc(h.ikon)} ${NIVANAMN[h.niva] || ''}</span><b>${esc(h.rubrik)}</b><p>${esc(h.text)}</p>
+      ${h.detaljer?.length ? `<ul>${h.detaljer.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}
+      ${h.historik ? `<p class="hist">${esc(h.historik)}</p>` : ''}</div>`).join('');
+    const va = P.validering;
+    $('#pv-validering').textContent = va ? `Färgerna kommer ur historiken, inte ur en gissning: för var och en av faktorerna har vi tittat på hur högt `
+      + `elpriset faktiskt låg de ${va.dagar} dagarna sedan ${datum.format(middag(va.fran)).replace(/\.$/, '')} ${va.fran.slice(0, 4)}, jämfört med det `
+      + `normala för månaden. Rött = priset låg i snitt minst 60 % högre, orange 30–60 %, gult 10–30 %, grönt minst 10 % lägre. `
+      + `Allt det här finns redan med i prognosen.` : '';
+    $('#pv-nyheter').innerHTML = P.nyheter?.length ? '<h3>I nyheterna</h3>' + P.nyheter.map((n, i) => `<button class="nyhet" data-i="${i}">${esc(n.titel)}<small>${esc(n.kalla || '')}${n.tid ? ' · ' + esc(n.tid.slice(0, 10)) : ''}</small></button>`).join('') : '';
+  }
+
+  // ---------- så blir prognosen bättre (api/v1/SE3/traning.json) ----------
+  function talKort(n) {
+    if (n >= 1e6) return `${(n / 1e6).toLocaleString('sv-SE', { maximumFractionDigits: 1 })} milj.`;
+    return n.toLocaleString('sv-SE');
+  }
+  function ritaTraning() {
+    const T = D.traning, sek = $('#traning');
+    if (!T?.kurva?.length) { sek.hidden = true; return; }
+    sek.hidden = false;
+    $('#tr-varv').textContent = talKort(T.varv);
+    $('#tr-trad').textContent = talKort(T.trad);
+    $('#tr-tid').textContent = talKort(T.rakntid_timmar);
+    // punkterna: versionerna innan slingan startade, sedan bästa hittills per dag
+    const pts = [...(T.versioner || []).filter((v) => v.fel && v.datum < T.kurva[0].d).map((v) => ({ d: v.datum, fel: v.fel })), ...T.kurva];
+    const B = 340, H = 140, V = 30, U = 16, Tp = 10;
+    const t0 = Date.parse(pts[0].d), t1 = Math.max(Date.parse(pts[pts.length - 1].d), t0 + 864e5);
+    const max = Math.ceil(Math.max(...pts.map((p) => p.fel)) + 0.5), min = Math.floor(Math.min(...pts.map((p) => p.fel)) - 0.5);
+    const x = (d) => V + ((Date.parse(d) - t0) / (t1 - t0)) * (B - V - 8);
+    const y = (v) => H - U - ((v - min) / (max - min)) * (H - U - Tp);
+    const svg = el('svg', { viewBox: `0 0 ${B} ${H}`, role: 'img', 'aria-label': 'Prognosfelet över tid' });
+    const steg = max - min > 6 ? 2 : 1;
+    for (let v = min; v <= max; v += steg) svg.append(el('line', { class: 'rutnat', x1: V, x2: B, y1: y(v), y2: y(v) }), el('text', { class: 'axel', x: V - 4, y: y(v) + 3, 'text-anchor': 'end' }, `${v} %`));
+    const linje = pts.map((p, i) => `${i ? `${x(p.d).toFixed(1)},${y(pts[i - 1].fel).toFixed(1)} ` : ''}${x(p.d).toFixed(1)},${y(p.fel).toFixed(1)}`).join(' ');
+    svg.append(el('polygon', { class: 'traning-yta', points: `${x(pts[0].d)},${H - U} ${linje} ${x(pts[pts.length - 1].d)},${H - U}` }));
+    svg.append(el('polyline', { class: 'traning-linje', points: linje }));
+    for (const v of T.versioner || []) {
+      if (!v.fel) continue;
+      const xv = x(v.datum), yv = y(v.fel);
+      svg.append(el('circle', { class: 'version', cx: xv, cy: yv, r: 4 }), el('text', { class: 'version-text', x: xv + 5, y: yv - 6 }, v.version));
+    }
+    svg.append(el('text', { class: 'axel', x: V, y: H - 3 }, datum.format(new Date(t0)).replace(/\.$/, '')), el('text', { class: 'axel', x: B, y: H - 3, 'text-anchor': 'end' }, 'idag'));
+    $('#traning-diagram').replaceChildren(svg);
+    const fore = T.fel_start, nu = T.fel_nu;
+    $('#traning-text').textContent = (fore && nu ? `Felet har sjunkit från ${fore.toLocaleString('sv-SE')} % till ${nu.toLocaleString('sv-SE')} % `
+      + `(${Math.round((1 - nu / fore) * 100)} % mindre fel). Prickarna är versionerna som tagits i bruk; ${T.i_drift || ''} används nu. ` : '') + (T.forklaring || '');
+  }
+
+  // ---------- notiser: när elpriset är som lägst och som högst (Carl 12-03) ----------
+  // Lokala notiser (@capacitor/local-notifications), schemalagda i telefonen ur de klara priserna för idag och
+  // imorgon i valt elområde. Planeras om varje gång priserna hämtas; ingen server behövs.
+  let notisLag = las('notisLag', false), notisHog = las('notisHog', false);
+  const LN = () => plug('LocalNotifications');
+  async function planeraNotiser(S) {
+    const N = LN();
+    if (!N) return;
+    try {
+      const vantar = (await N.getPending())?.notifications || [];
+      const vara = vantar.filter((n) => n.id >= 7000 && n.id < 8000).map((n) => ({ id: n.id }));
+      if (vara.length) await N.cancel({ notifications: vara });
+      if (!notisLag && !notisHog) return;
+      const nu = Date.now(), ut = [];
+      const dagar = [...new Set(S.lista.filter((r) => r.riktigt).map((r) => r.dag))];
+      dagar.forEach((d, i) => {
+        const tim = S.lista.filter((r) => r.riktigt && r.dag === d);
+        if (tim.length < 20) return;
+        const bil = tim.reduce((a, r) => (r.pris < a.pris ? r : a)), dyr = tim.reduce((a, r) => (r.pris > a.pris ? r : a));
+        if (notisLag && Date.parse(bil.start) > nu) ut.push({ id: 7000 + i * 2, title: 'Elpriset är som lägst nu', body: `${ore(bil.pris)} öre/kWh i ${zon} till kl ${hh((bil.tim + 1) % 24)}. Dags för tvätt, disk eller laddning.`, schedule: { at: new Date(Date.parse(bil.start)) } });
+        if (notisHog && Date.parse(dyr.start) > nu) ut.push({ id: 7001 + i * 2, title: 'Elpriset är som högst nu', body: `${ore(dyr.pris)} öre/kWh i ${zon} till kl ${hh((dyr.tim + 1) % 24)}. Vänta med det som drar mycket el.`, schedule: { at: new Date(Date.parse(dyr.start)) } });
+      });
+      if (ut.length) await N.schedule({ notifications: ut });
+    } catch (e) { console.warn('notiser:', e?.message || e); }
+  }
+  async function slaPaNotis(ruta, nyckel) {
+    const N = LN(), info = $('#notis-info');
+    info.hidden = true;
+    if (ruta.checked && N) {
+      let p = await N.checkPermissions().catch(() => null);
+      if (p?.display !== 'granted') p = await N.requestPermissions().catch(() => null);
+      if (p?.display !== 'granted') {
+        ruta.checked = false;
+        info.hidden = false; info.textContent = 'Appen får inte skicka notiser. Slå på det under Inställningar → Notiser → Elprisprognos.';
+      }
+    } else if (ruta.checked && !N) {
+      ruta.checked = false; info.hidden = false;
+      info.textContent = native() ? 'Notiser kräver den senaste versionen av appen – uppdatera den i App Store.' : 'Notiser fungerar i iPhone-appen.';
+    }
+    if (nyckel === 'notisLag') notisLag = ruta.checked; else notisHog = ruta.checked;
+    spara(nyckel, ruta.checked);
+    planeraNotiser(serie());
+  }
+
   // ---------- allt ----------
   function ritaVal() {
     document.querySelectorAll('#zoner [data-z]').forEach((b) => b.classList.toggle('vald', b.dataset.z === zon));
@@ -460,7 +584,8 @@
   }
   function rita() {
     const S = serie();
-    ritaVal(); ritaNu(S); ritaOversikt(S); ritaDagar(S); ritaBasta(S); ritaOm();
+    ritaVal(); ritaNu(S); ritaLaget(); ritaOversikt(S); ritaDagar(S); ritaBasta(S); ritaTraning(); ritaOm();
+    planeraNotiser(S);
     const u = D.senaste?.utfardad;
     $('#uppdaterad').textContent = (u ? `Senaste prognosen gjordes ${datum.format(middag(u.slice(0, 10))).replace(/\.$/, '')} kl ${u.slice(11, 16)}. ` : '')
       + (D.hamtad ? `Hämtad ${new Date(D.hamtad).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}.` : '');
@@ -536,6 +661,18 @@
   $('#stang').addEventListener('click', stang);
   ark.addEventListener('click', (e) => { if (e.target === ark) stang(); });
   $('#integritet').addEventListener('click', () => window.open(CFG.integritet, '_blank'));
+  $('#notis-lag').checked = notisLag; $('#notis-hog').checked = notisHog;
+  $('#notis-lag').addEventListener('change', (e) => slaPaNotis(e.target, 'notisLag'));
+  $('#notis-hog').addEventListener('change', (e) => slaPaNotis(e.target, 'notisHog'));
+  const pv = $('#paverkan-ark');
+  $('#laget').addEventListener('click', () => { ritaPaverkan(); pv.hidden = false; pv.querySelector('.ark-inner').scrollTop = 0; if (bannerUppe) plug('AdMob')?.hideBanner().catch(() => {}); });
+  const stangPv = () => { pv.hidden = true; if (bannerUppe) plug('AdMob')?.resumeBanner().catch(() => {}); };
+  $('#pv-stang').addEventListener('click', stangPv);
+  pv.addEventListener('click', (e) => {
+    if (e.target === pv) return stangPv();
+    const n = e.target.closest('.nyhet');
+    if (n) { const l = D.paverkan?.nyheter?.[+n.dataset.i]?.lank; if (/^https:\/\//.test(l || '')) window.open(l, '_blank'); }
+  });
   $('#integritetsval').addEventListener('click', () => plug('AdMob')?.showPrivacyOptionsForm().catch(() => {}));
   $('#version').textContent = `Version ${CFG.version || ''} (${CFG.webVersion || ''}) · prognos från 8bitcat.github.io/elprisprognos`;
 

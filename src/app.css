@@ -133,3 +133,42 @@ footer { padding: 4px 4px 0; }
 .perioder .flik { padding: 5px 2px; font-size: 12.5px; line-height: 1.2; border-radius: 12px; }
 .perioder .flik small { display: block; font-size: 10.5px; opacity: .8; }
 .diagram .utanfor { opacity: .35; }
+/* Läget: de viktigaste faktorerna i huvudet */
+.laget { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 640px; margin: 7px auto 0; padding: 5px 8px; border: 1px solid var(--linje); border-radius: 10px; background: var(--kort); font-size: 12px; color: var(--text); text-align: left; }
+.laget[hidden] { display: none; }
+.laget-rubrik { font-weight: 700; font-size: 11px; color: var(--svag); text-transform: uppercase; letter-spacing: .4px; }
+.laget-faktorer { flex: 1; display: flex; justify-content: space-between; gap: 4px; min-width: 0; }
+.fk { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fk .ik { margin-right: 1px; }
+.prick { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-left: 3px; vertical-align: 0; background: var(--svag); }
+.prick.mycket { background: #ef4444; } .prick.stor { background: #f97316; } .prick.viss { background: #eab308; }
+.prick.normal { background: #94a3b8; } .prick.positiv { background: #22c55e; }
+.varning { font-weight: 800; white-space: nowrap; padding: 2px 7px; border-radius: 99px; color: #fff; background: #94a3b8; }
+.varning.mycket { background: #ef4444; } .varning.stor { background: #f97316; } .varning.viss { background: #eab308; color: #1f2937; }
+.varning.positiv, .varning.normal { background: #22c55e; }
+
+/* listan över det som påverkar */
+.ark-inner.hog { max-height: 86vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.sammanfattning { font-size: 14px; margin: 4px 0 10px; padding: 9px 11px; border-radius: 10px; background: var(--bg); }
+.hl { border-left: 4px solid #94a3b8; padding: 6px 0 8px 10px; margin: 8px 0; }
+.hl.mycket { border-color: #ef4444; } .hl.stor { border-color: #f97316; } .hl.viss { border-color: #eab308; } .hl.positiv { border-color: #22c55e; }
+.hl b { display: block; font-size: 14.5px; }
+.hl .niva { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; }
+.hl.mycket .niva { color: #ef4444; } .hl.stor .niva { color: #f97316; } .hl.viss .niva { color: #ca8a04; } .hl.positiv .niva { color: #16a34a; } .hl.normal .niva { color: var(--svag); }
+.hl p { margin: 3px 0 0; font-size: 13px; }
+.hl ul { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--svag); }
+.hl .hist { font-size: 12px; color: var(--svag); font-style: italic; }
+.pv-farger { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: var(--svag); margin: 10px 0 4px; }
+.pv-farger .prick { margin: 0 4px 0 0; }
+.nyhet { display: block; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--linje); padding: 7px 0; font-size: 13px; }
+.nyhet small { display: block; color: var(--svag); font-size: 11.5px; }
+
+/* träningen */
+.siffror { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0 8px; text-align: center; }
+.siffror b { display: block; font-size: 19px; font-variant-numeric: tabular-nums; }
+.siffror small { color: var(--svag); font-size: 11.5px; }
+.diagram .traning-linje { fill: none; stroke: var(--bla); stroke-width: 2; }
+.diagram .traning-yta { fill: var(--band); }
+.diagram .version { fill: var(--kort); stroke: var(--bla); stroke-width: 2; }
+.diagram .version-text { font-size: 9px; font-weight: 700; fill: var(--text); }
+.val small { display: block; font-size: 11.5px; color: var(--svag); }

@@ -28,6 +28,12 @@
         <div id="nu-text" class="nu-text">Hämtar priserna …</div>
       </div>
     </div>
+    <!-- Läget: de viktigaste faktorerna med en färgad prick (validerad mot historiken), tryck = hela listan -->
+    <button id="laget" class="laget" aria-label="Det här påverkar elpriset nu">
+      <span class="laget-rubrik">Läget</span>
+      <span id="laget-faktorer" class="laget-faktorer"></span>
+      <span id="laget-varning" class="varning"></span>
+    </button>
   </header>
   <div id="annons" aria-hidden="true"></div>
 
@@ -78,6 +84,19 @@
       <div id="basta"></div>
     </section>
 
+    <section id="traning" hidden>
+      <h2>Så blir prognosen bättre</h2>
+      <p class="liten">Modellen tränas dygnet runt. Varje varv är en ny variant som prövas mot flera års elpriser,
+        och blir den bättre tas den i bruk.</p>
+      <div class="siffror">
+        <div><b id="tr-varv">–</b><small>varv</small></div>
+        <div><b id="tr-trad">–</b><small>beslutsträd</small></div>
+        <div><b id="tr-tid">–</b><small>räknetimmar</small></div>
+      </div>
+      <div id="traning-diagram" class="diagram"></div>
+      <p class="liten" id="traning-text"></p>
+    </section>
+
     <section id="om">
       <h2>Om vår prognos</h2>
       <p class="liten" id="om-zon" hidden></p>
@@ -106,11 +125,29 @@
   <div id="ark" class="ark" hidden>
     <div class="ark-inner">
       <h2>Inställningar</h2>
+      <label class="val"><span>Notis när elpriset är som lägst<small>Vid dygnets billigaste timme</small></span><input type="checkbox" id="notis-lag"></label>
+      <label class="val"><span>Notis när elpriset är som högst<small>Vid dygnets dyraste timme</small></span><input type="checkbox" id="notis-hog"></label>
+      <p class="liten" id="notis-info" hidden></p>
       <button id="integritetsval" class="knapp" hidden>Integritetsval för annonser</button>
       <button id="integritet" class="knapp">Integritetspolicy</button>
       <p class="liten">Appen sparar inga uppgifter om dig. Annonserna kommer från Google AdMob.</p>
       <p class="liten" id="version"></p>
       <button id="stang" class="knapp primar">Klar</button>
+    </div>
+  </div>
+
+  <div id="paverkan-ark" class="ark" hidden>
+    <div class="ark-inner hog">
+      <h2>Det här påverkar elpriset nu</h2>
+      <p class="sammanfattning" id="pv-prognos"></p>
+      <div id="pv-lista"></div>
+      <div class="pv-farger">
+        <span><i class="prick mycket"></i>Mycket stor</span><span><i class="prick stor"></i>Stor</span>
+        <span><i class="prick viss"></i>Viss</span><span><i class="prick normal"></i>Normal</span><span><i class="prick positiv"></i>Sänker priset</span>
+      </div>
+      <p class="liten" id="pv-validering"></p>
+      <div id="pv-nyheter"></div>
+      <button id="pv-stang" class="knapp primar">Stäng</button>
     </div>
   </div>
 
