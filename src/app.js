@@ -465,10 +465,13 @@
 
   // huvudets höjd styr var listan och reklamen börjar
   const satt = () => document.documentElement.style.setProperty('--topp', `${toppHojd()}px`);
-  new ResizeObserver(satt).observe($('#topp'));
+  // border-box: notchens marginal (safe-area) ligger i padding och ändrar inte innehållets storlek
+  new ResizeObserver(satt).observe($('#topp'), { box: 'border-box' });
+  window.addEventListener('resize', satt);
   satt();
 
   rita();
+  satt();
   try { UPD?.notifyAppReady(); } catch { /* ok */ }   // paketet startade – annars rullar pluginet tillbaka
   setTimeout(letaUppdatering, 4000);
   uppdatera();
