@@ -132,10 +132,14 @@
   </main>
 
   <div id="ark" class="ark" hidden>
-    <div class="ark-inner">
+    <div class="ark-inner hog">
       <h2>Inställningar</h2>
       <label class="val"><span>Notis när elpriset är som lägst<small>Vid dygnets billigaste timme</small></span><input type="checkbox" id="notis-lag"></label>
       <label class="val"><span>Notis när elpriset är som högst<small>Vid dygnets dyraste timme</small></span><input type="checkbox" id="notis-hog"></label>
+      <label class="val"><span>Billig dag på väg<small>Två dagar innan, när prognosen visar ett billigt dygn</small></span><input type="checkbox" id="notis-billig"></label>
+      <label class="val"><span>Dyr dag på väg<small>Två dagar innan, när prognosen visar ett dyrt dygn</small></span><input type="checkbox" id="notis-dyr"></label>
+      <label class="val"><span>Morgondagens priser är klara<small>Kl 13.30, med vad prognosen sa</small></span><input type="checkbox" id="notis-morgon"></label>
+      <label class="val"><span>Bästa tiden för min maskin<small>15 min före billigaste starten för vald tid under Bästa tid</small></span><input type="checkbox" id="notis-maskin"></label>
       <p class="liten" id="notis-info" hidden></p>
       <div id="kop-inst" hidden>
         <h3>Prognosen</h3>

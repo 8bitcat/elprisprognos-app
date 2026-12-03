@@ -32,6 +32,12 @@
   const veckodag = new Intl.DateTimeFormat('sv-SE', { weekday: 'short', timeZone: TZ });
   const datum = new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'short', timeZone: TZ });
   const middag = (d) => new Date(d + 'T12:00:00+01:00');
+  // kl h:m svensk tid dag d som Date (rätt även vid sommartid)
+  function klockan(d, h, m = 0) {
+    const gissa = Date.parse(`${d}T${hh(h)}:${hh(m)}:00Z`), s0 = sthlm(new Date(gissa));
+    const diff = (Date.parse(`${s0.dag}T${hh(s0.tim)}:${hh(s0.min)}:00Z`) - gissa) / 6e4;
+    return new Date(gissa - diff * 6e4);
+  }
   const vd = (d) => veckodag.format(middag(d)).replace('.', '');
   const stor = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const dagarFram = (d) => Math.round((Date.parse(d + 'T12:00:00Z') - Date.parse(sthlm().dag + 'T12:00:00Z')) / 864e5);
@@ -373,33 +379,36 @@
     3: 'Till exempel tvätt och torktumlare efter varandra.', 4: 'Till exempel bastun, eller att ladda elbilen en bit.',
     8: 'Till exempel att ladda elbilen full över natten.',
   };
-  function ritaBasta(S) {
-    $('#langd-exempel').textContent = EXEMPEL[langd] || '';
+  // fönstren för vald längd och tid på dygnet: { fram, nuF, perDag (dygnets billigaste start), basta } eller { fel }
+  function bastaFonster(S) {
     const timStart = new Date(); timStart.setMinutes(0, 0, 0);
     // samma dygn som översikten (7 eller alla), så att förslaget och diagrammet stämmer med det man ser ovanför
     const { dagar } = valdaDagar(S);
     const fram = S.lista.filter((r) => Date.parse(r.slut) > timStart.getTime() && dagar.includes(r.dag));
-    const L = langd, ut = $('#basta'), mal = $('#basta-diagram'), P = PERIODER[period];
-    mal.replaceChildren();
-    if (fram.length < L) { ut.innerHTML = '<p class="liten">Inte tillräckligt med priser än.</p>'; return; }
-    const fonster = [];
+    const L = langd, P = PERIODER[period];
+    if (fram.length < L) return { fel: 'Inte tillräckligt med priser än.' };
+    const alla = [];
     for (let i = 0; i + L <= fram.length; i++) {
       const del = fram.slice(i, i + L);
       // bara sammanhängande timmar (sommartid kan ge hål)
       if (Date.parse(del[L - 1].start) - Date.parse(del[0].start) !== (L - 1) * 36e5) continue;
-      fonster.push({ start: del[0], slut: del[L - 1], pris: medel(del.map((r) => r.pris)), riktigt: del.every((r) => r.riktigt), iPerioden: del.every((r) => P.ok(r.tim)) });
+      alla.push({ start: del[0], slut: del[L - 1], pris: medel(del.map((r) => r.pris)), riktigt: del.every((r) => r.riktigt), iPerioden: del.every((r) => P.ok(r.tim)) });
     }
-    if (!fonster.length) { ut.innerHTML = '<p class="liten">Inte tillräckligt med priser än.</p>'; return; }
-    const nuF = fonster[0];                     // «starta nu» jämförs alltid med just nu, oavsett vald tid på dygnet
-    if (!fonster.some((f) => f.iPerioden)) {
-      const P2 = PERIODER[period];
-      ut.innerHTML = `<p class="liten">${L} ${L === 1 ? 'timme' : 'timmar'} får inte plats under ${P2.namn}. Välj en kortare tid eller en annan del av dygnet.</p>`;
-      return;
-    }
-    fonster.splice(0, fonster.length, ...fonster.filter((f) => f.iPerioden));
+    if (!alla.length) return { fel: 'Inte tillräckligt med priser än.' };
+    const nuF = alla[0];                     // «starta nu» jämförs alltid med just nu, oavsett vald tid på dygnet
+    const fonster = alla.filter((f) => f.iPerioden);
+    if (!fonster.length) return { fel: `${L} ${L === 1 ? 'timme' : 'timmar'} får inte plats under ${P.namn}. Välj en kortare tid eller en annan del av dygnet.` };
     const perDag = new Map();
     for (const f of fonster) { const d = f.start.dag; if (!perDag.has(d) || f.pris < perDag.get(d).pris) perDag.set(d, f); }
-    const basta = fonster.reduce((a, f) => (f.pris < a.pris ? f : a));
+    return { fram, dagar, nuF, perDag, basta: fonster.reduce((a, f) => (f.pris < a.pris ? f : a)) };
+  }
+  function ritaBasta(S) {
+    $('#langd-exempel').textContent = EXEMPEL[langd] || '';
+    const L = langd, ut = $('#basta'), mal = $('#basta-diagram'), P = PERIODER[period];
+    mal.replaceChildren();
+    const B = bastaFonster(S);
+    if (B.fel) { ut.innerHTML = `<p class="liten">${B.fel}</p>`; return; }
+    const { fram, dagar, nuF, perDag, basta } = B;
     const rad = (f, topp) => {
       const sparar = ore(nuF.pris) - ore(f.pris);
       const vad = (f.riktigt ? '<span class="etikett klart">Klart pris</span>' : '<span class="etikett">Prognos</span>')
@@ -589,8 +598,13 @@
   // ---------- notiser: när elpriset är som lägst och som högst (Carl 12-03) ----------
   // Lokala notiser (@capacitor/local-notifications), schemalagda i telefonen ur de klara priserna för idag och
   // imorgon i valt elområde. Planeras om varje gång priserna hämtas; ingen server behövs.
-  let notisLag = las('notisLag', false), notisHog = las('notisHog', false);
+  // Notiserna (Carl 12-03): lägst/högst under dygnet, billig och dyr dag på väg (prognosen), morgondagens priser
+  // klara (kl 13.30, med vad prognosen sa) och bästa tiden för min maskin (15 min före dygnets billigaste start för
+  // vald längd och tid på dygnet). Allt planeras på telefonen varje gång appen öppnas eller priserna uppdateras
+  // (id 7000–7999 byts ut varje gång). Fasta klockslag, så att en notis som redan visats aldrig planeras igen.
   const LN = () => plug('LocalNotifications');
+  const NOTISER = ['lag', 'hog', 'billig', 'dyr', 'morgon', 'maskin'];
+  const notis = Object.fromEntries(NOTISER.map((k) => [k, las('notis_' + k, k === 'lag' ? las('notisLag', false) : k === 'hog' ? las('notisHog', false) : false)]));
   async function planeraNotiser(S) {
     const N = LN();
     if (!N) return;
@@ -598,17 +612,61 @@
       const vantar = (await N.getPending())?.notifications || [];
       const vara = vantar.filter((n) => n.id >= 7000 && n.id < 8000).map((n) => ({ id: n.id }));
       if (vara.length) await N.cancel({ notifications: vara });
-      if (!notisLag && !notisHog) return;
-      const nu = Date.now(), ut = [];
-      const dagar = [...new Set(S.lista.filter((r) => r.riktigt).map((r) => r.dag))];
-      dagar.forEach((d, i) => {
+      if (!NOTISER.some((k) => notis[k])) return;
+      const nu = Date.now(), ut = [], idag = sthlm().dag;
+      const lagg = (id, title, body, at) => { if (at.getTime() > nu + 30e3) ut.push({ id, title, body, schedule: { at } }); };
+      // dygnets lägsta och högsta timme (klara priser)
+      const klara = [...new Set(S.lista.filter((r) => r.riktigt).map((r) => r.dag))];
+      klara.forEach((d, i) => {
         const tim = S.lista.filter((r) => r.riktigt && r.dag === d);
         if (tim.length < 20) return;
         const bil = tim.reduce((a, r) => (r.pris < a.pris ? r : a)), dyr = tim.reduce((a, r) => (r.pris > a.pris ? r : a));
-        if (notisLag && Date.parse(bil.start) > nu) ut.push({ id: 7000 + i * 2, title: 'Elpriset är som lägst nu', body: `${ore(bil.pris)} öre/kWh i ${zon} till kl ${hh((bil.tim + 1) % 24)}. Dags för tvätt, disk eller laddning.`, schedule: { at: new Date(Date.parse(bil.start)) } });
-        if (notisHog && Date.parse(dyr.start) > nu) ut.push({ id: 7001 + i * 2, title: 'Elpriset är som högst nu', body: `${ore(dyr.pris)} öre/kWh i ${zon} till kl ${hh((dyr.tim + 1) % 24)}. Vänta med det som drar mycket el.`, schedule: { at: new Date(Date.parse(dyr.start)) } });
+        if (notis.lag) lagg(7000 + i * 2, 'Elpriset är som lägst nu', `${ore(bil.pris)} öre/kWh i ${zon} till kl ${hh((bil.tim + 1) % 24)}. Dags för tvätt, disk eller laddning.`, new Date(Date.parse(bil.start)));
+        if (notis.hog) lagg(7001 + i * 2, 'Elpriset är som högst nu', `${ore(dyr.pris)} öre/kWh i ${zon} till kl ${hh((dyr.tim + 1) % 24)}. Vänta med det som drar mycket el.`, new Date(Date.parse(dyr.start)));
       });
-      if (ut.length) await N.schedule({ notifications: ut });
+      // billig och dyr dag på väg: dygnets snitt mot snittet för alla dygn framåt, kl 18 två dagar före
+      const dygn = [...new Set(S.lista.map((r) => r.dag))].map((d) => ({ d, k: dagarFram(d), s: medel(S.lista.filter((r) => r.dag === d).map((r) => r.pris)), riktigt: S.lista.filter((r) => r.dag === d).every((r) => r.riktigt) }));
+      const ref = medel(dygn.map((x) => x.s));
+      const orsak = D.paverkan?.handelser?.find((h) => ['mycket', 'stor'].includes(h.niva))?.rubrik;
+      for (const x of dygn) {
+        if (x.k < 2 || x.riktigt) continue;
+        // texten läses två dagar före dygnet: veckodag och datum, inte «om N dagar»
+        const nar = klockan(plusDag(x.d, -2), 18), namn = `${vd(x.d)}dag ${datum.format(middag(x.d)).replace(/\.$/, '')}`;
+        if (notis.billig && x.s < ref * 0.75) lagg(7100 + x.k, `Billig el på väg: ${namn}`, `Vår prognos för ${zon}: snitt ${ore(x.s)} öre/kWh på ${namn}, mot ${ore(ref)} öre i snitt de närmaste dygnen. Spara tvätt och laddning till dess.`, nar);
+        if (notis.dyr && x.s > ref * 1.3) lagg(7200 + x.k, `Dyr el på väg: ${namn}`, `Vår prognos för ${zon}: snitt ${ore(x.s)} öre/kWh på ${namn}, mot ${ore(ref)} öre i snitt de närmaste dygnen.${orsak ? ` ${orsak}.` : ''}`, nar);
+      }
+      // morgondagens priser klara: kl 13.30 varje dag, med vad prognosen sa för dygnet efter
+      if (notis.morgon) {
+        for (let i = 0; i < 7; i++) {
+          const d = plusDag(idag, i), dEfter = plusDag(d, 1);
+          if (i === 0 && D.priser?.[zon]?.[dEfter]?.length) continue;   // redan klara idag
+          const tim = S.lista.filter((r) => r.dag === dEfter && !r.riktigt);
+          const sa = tim.length >= 20 ? ` Vår prognos sa snitt ${ore(medel(tim.map((r) => r.pris)))} öre/kWh.` : '';
+          lagg(7400 + i, 'Morgondagens elpriser är klara', `Se timmarna för ${zon} och när det är billigast att köra.${sa}`, klockan(d, 13, 30));
+        }
+      }
+      // bästa tiden för min maskin: 15 min före dygnets billigaste start; mitt i natten (22–07) i stället kl 21.30 kvällen före
+      if (notis.maskin) {
+        const B = bastaFonster(S);
+        if (!B.fel) {
+          // en notis per tillfälle: hamnar två förslag på samma kväll (natten) tas det billigaste
+          const per = new Map();
+          for (const f of B.perDag.values()) {
+            const start = Date.parse(f.start.start), t = sthlm(new Date(start - 15 * 6e4)), natt = t.tim >= 22 || t.tim < 7;
+            const k = natt ? (t.tim >= 22 ? t.dag : plusDag(t.dag, -1)) : f.start.start;
+            if (!per.has(k) || f.pris < per.get(k).pris) per.set(k, f);
+          }
+          for (const f of per.values()) {
+            const start = Date.parse(f.start.start), t = sthlm(new Date(start - 15 * 6e4));
+            const natt = t.tim >= 22 || t.tim < 7;
+            const at = natt ? klockan(t.tim >= 22 ? t.dag : plusDag(t.dag, -1), 21, 30) : new Date(start - 15 * 6e4);
+            const nar = `kl ${hh(f.start.tim)}–${hh((f.slut.tim + 1) % 24)}`;
+            lagg(7300 + Math.max(0, dagarFram(f.start.dag)), natt ? `Billigast i natt ${nar}` : `Billigast om 15 minuter, ${nar}`,
+              `${langd} ${langd === 1 ? 'timme' : 'timmar'} för ${ore(f.pris)} öre/kWh i ${zon}${f.riktigt ? '' : ' (prognos)'}. ${EXEMPEL[langd] || ''}`.trim(), at);
+          }
+        }
+      }
+      if (ut.length) await N.schedule({ notifications: ut.slice(0, 60) });
     } catch (e) { console.warn('notiser:', e?.message || e); }
   }
   async function slaPaNotis(ruta, nyckel) {
@@ -625,8 +683,8 @@
       ruta.checked = false; info.hidden = false;
       info.textContent = native() ? 'Notiser kräver den senaste versionen av appen – uppdatera den i App Store.' : 'Notiser fungerar i iPhone-appen.';
     }
-    if (nyckel === 'notisLag') notisLag = ruta.checked; else notisHog = ruta.checked;
-    spara(nyckel, ruta.checked);
+    notis[nyckel] = ruta.checked;
+    spara('notis_' + nyckel, ruta.checked);
     planeraNotiser(serie());
   }
 
@@ -783,10 +841,10 @@
     spann = +b.dataset.n; spara('spann', spann); ritaVal(); const S = serie(); ritaOversikt(S); ritaBasta(S);
   }));
   document.querySelectorAll('#perioder [data-p]').forEach((b) => b.addEventListener('click', () => {
-    period = b.dataset.p; spara('period', period); ritaVal(); ritaBasta(serie());
+    period = b.dataset.p; spara('period', period); ritaVal(); const S = serie(); ritaBasta(S); if (notis.maskin) planeraNotiser(S);
   }));
   document.querySelectorAll('#langder [data-t]').forEach((b) => b.addEventListener('click', () => {
-    langd = +b.dataset.t; spara('langd', langd); ritaVal(); ritaBasta(serie());
+    langd = +b.dataset.t; spara('langd', langd); ritaVal(); const S = serie(); ritaBasta(S); if (notis.maskin) planeraNotiser(S);
   }));
   $('#dagar').addEventListener('click', (e) => {
     if (e.target.closest('[data-kop]')) return oppnaKop();
@@ -801,9 +859,7 @@
   $('#stang').addEventListener('click', stang);
   ark.addEventListener('click', (e) => { if (e.target === ark) stang(); });
   $('#integritet').addEventListener('click', () => window.open(CFG.integritet, '_blank'));
-  $('#notis-lag').checked = notisLag; $('#notis-hog').checked = notisHog;
-  $('#notis-lag').addEventListener('change', (e) => slaPaNotis(e.target, 'notisLag'));
-  $('#notis-hog').addEventListener('change', (e) => slaPaNotis(e.target, 'notisHog'));
+  for (const k of NOTISER) { const r = $('#notis-' + k); r.checked = notis[k]; r.addEventListener('change', (e) => slaPaNotis(e.target, k)); }
   document.querySelectorAll('#tr-zon [data-z]').forEach((b) => b.addEventListener('click', () => { trZon = b.dataset.z; ritaTraning(); }));
   document.querySelectorAll('#tr-h [data-h]').forEach((b) => b.addEventListener('click', () => { trH = +b.dataset.h; spara('trH', trH); ritaTraning(); }));
   document.querySelectorAll('#tr-enhet [data-e]').forEach((b) => b.addEventListener('click', () => { trEnhet = b.dataset.e; spara('trEnhet', trEnhet); ritaTraning(); }));
