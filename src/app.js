@@ -2,8 +2,8 @@
 // och morgondagens riktiga priser för alla fyra elområden (elprisetjustnu.se), och visar:
 //   • HUVUDET överst (står still): elområde SE1–SE4, med/utan moms och priset just nu i en kompakt rad
 //     (Carl 2026-12-04: «ta bort gauge … krympa ner den», «lägg in SE1 SE2 osv … som en liten knapp», samma med moms)
-//   • INGEN REKLAM (Carl 2026-12-03, efter Apples andra avvisning om spårningsfrågan): appen spårar ingenting och
-//     visar inga annonser.
+//   • INGEN REKLAM SOM VISAS AV SIG SJÄLV (Carl 2026-12-03, efter Apples andra avvisning om spårningsfrågan). Från 1.1
+//     kan man själv välja en belöningsannons som låser upp hela prognosen i 12 timmar (Carl 12-07) – se «belöningsannonsen».
 //   • ÖVERSIKTEN först: stapeldiagram 7 dygn framåt (eller alla dygn prognosen räcker), klara priser fyllda och
 //     prognosen ljusare och märkt (Carl 12-04: «vi vill gärna se 7 dagar framåt direkt … så man ser att det är prognos»)
 //   • dag för dag, bästa tid att köra (Idag/Imorgon/Om 2 dagar) och ett kort om prognosen och hur säker den är.
@@ -791,13 +791,36 @@
   const kopInst = () => ({ betalning: false, provdagar: 14, gratisDygn: 2, ...(D.app || {}) });
   const provKvar = () => kopInst().provdagar - Math.floor((Date.now() - Date.parse(las('forstaStart', new Date().toISOString()))) / 864e5);
   const kopPa = () => !!(kopInst().betalning && butik() && butikPriser);
+  // ---------- belöningsannonsen (Carl 2026-12-07: «låsa upp dagarna framåt om man kollar på en belöningsannons? så
+  // får man dem upplåsta i 12 timmar») ----------
+  // AdMob-enheten «Reward» (package.json elpris.admob.belonning, @capacitor-community/admob, appen 1.1+). Hela
+  // prognosen, 10 dygn, är upplåst i annonsTimmar (12) från att annonsen är sedd. Googles SDK märker enhets-id:t som
+  // spårning, så Apples spårningsfråga krävs – den ställs först när man själv trycker «Titta på en annons» (appen är
+  // då garanterat aktiv; 1.0 avvisades när frågan vid start inte syntes på iPad), sedan Googles samtycke (EU).
+  // Säger man nej blir annonsen inte personanpassad (npa). Stängs av med "annons": false i app/installningar.json.
+  const annonser = () => plug('AdMob') || window.__annonsTest || null;   // (__annonsTest: provkörningen i webbläsaren)
+  const annonsPa = () => !!(kopInst().annons !== false && annonser() && CFG.admob?.belonning);
+  const lasPa = () => !!(kopInst().betalning && (kopPa() || annonsPa()));
+  // testannonser (Googles test-enhet) medan vi provar i TestFlight: "annonsTest": true i app/installningar.json
+  const annonsTest = () => CFG.admob?.test !== false || kopInst().annonsTest === true;
+  const annonsEnhet = () => (annonsTest() ? 'ca-app-pub-3940256099942544/1712485313' : CFG.admob.belonning);
+  let annonsTill = +las('annonsTill', 0) || 0;
+  const annonsAktiv = () => Date.now() < annonsTill;
+  let annonsStartad = false, annonsVisas = false;
+  const klock = (ms) => new Date(ms).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
+  let annonsSlut = null;
+  function planeraAnnonsSlut() {   // när de 12 timmarna gått låses dygnen igen utan att appen behöver startas om
+    clearTimeout(annonsSlut);
+    if (annonsAktiv()) annonsSlut = setTimeout(() => { rita(); ritaKop(); }, annonsTill - Date.now() + 1000);
+  }
   // hur många dygn framåt prognosen visas (Infinity = allt)
   function synligaDygn() {
-    if (!kopPa() || kopt.niva >= 10 || provKvar() > 0) return Infinity;
+    if (!lasPa() || kopt.niva >= 10 || provKvar() > 0 || annonsAktiv()) return Infinity;
     return Math.max(kopt.niva, kopInst().gratisDygn);
   }
   function kopRad(S) {
-    if (!kopPa() || kopt.niva >= 10) return '';
+    if (!lasPa() || kopt.niva >= 10) return '';
+    if (annonsAktiv() && provKvar() <= 0) return ` <span class="liten-rad">Hela prognosen är upplåst till kl ${klock(annonsTill)}.</span>`;
     if (S.lasta?.length) return ` <button class="lank" data-kop="1">🔒 ${S.lasta.length} dygn till med prognos – lås upp</button>`;
     const k = provKvar();
     return k > 0 ? ` <span class="liten-rad">Hela prognosen är gratis i ${k} ${k === 1 ? 'dag' : 'dagar'} till.</span>` : '';
@@ -839,20 +862,66 @@
     }
   }
   function ritaKop() {
-    const pa = kopPa();
+    const pa = lasPa();
     $('#kop-inst').hidden = !pa;
     if (!pa) return;
-    const n = kopt.niva, k = provKvar();
+    const n = kopt.niva, k = provKvar(), timmar = kopInst().annonsTimmar || 12;
+    const gratis = kopInst().gratisDygn === 2 ? 'Idag, imorgon och i övermorgon är alltid gratis.' : `Prognosen ${kopInst().gratisDygn} dygn framåt är alltid gratis.`;
     const lage = n >= 10 ? 'Du har låst upp hela prognosen, 10 dygn framåt. Tack!'
-      : n ? `Du har låst upp prognosen ${n} dygn framåt.`
-        : k > 0 ? `Provperiod: hela prognosen är gratis i ${k} ${k === 1 ? 'dag' : 'dagar'} till.` : (kopInst().gratisDygn === 2 ? 'Idag, imorgon och i övermorgon är alltid gratis.' : `Prognosen ${kopInst().gratisDygn} dygn framåt är alltid gratis.`);
+      : k > 0 ? `Provperiod: hela prognosen är gratis i ${k} ${k === 1 ? 'dag' : 'dagar'} till.`
+        : annonsAktiv() ? `Hela prognosen är upplåst till kl ${klock(annonsTill)} tack vare annonsen.`
+          : n ? `Du har låst upp prognosen ${n} dygn framåt.` : gratis;
     $('#kop-inst-text').textContent = lage;
     $('#kop-inst-knapp').hidden = n >= 10;
-    $('#kop-text').textContent = `${lage} ${n >= 10 ? '' : 'Med ett engångsköp ser du prognosen längre fram, i alla elområden. Köpet gäller för alltid på alla dina enheter med samma Apple-ID.'}`;
+    const satt = [];
+    if (n < 10 && annonsPa()) satt.push(`Titta på en kort annons så ser du hela prognosen, 10 dygn, i ${timmar} timmar.`);
+    if (n < 10 && kopPa()) satt.push('Med ett engångsköp ser du prognosen längre fram för alltid, i alla elområden och på alla dina enheter med samma Apple-ID.');
+    $('#kop-text').textContent = `${lage} ${satt.join(' ')}`;
+    const visaAnnonsKnapp = n < 10 && annonsPa() && !annonsVisas;
+    $('#kop-annons').hidden = !visaAnnonsKnapp;
+    $('#kop-annons').innerHTML = `<span>▶ ${annonsAktiv() ? `Titta på en till – ${timmar} timmar från nu` : 'Titta på en annons'}</span><b>${timmar} tim gratis</b>`;
     const val = KOP.filter((x) => x.fran === n && x.niva > n && butikPriser?.[x.sku]);
     $('#kop-val').innerHTML = val.map((x) => `<button class="knapp kop-knapp" data-sku="${x.sku}"><span>${n ? `Uppgradera till ${x.niva} dygn` : `Prognos ${x.niva} dygn framåt`}</span><b>${esc(butikPriser[x.sku])}</b></button>`).join('');
+    $('#kop-aterstall').hidden = !kopPa();
   }
-  function oppnaKop() { if (!kopPa()) return; kopStatus(''); ritaKop(); $('#kop-ark').hidden = false; }
+  function oppnaKop() { if (!lasPa()) return; kopStatus(''); ritaKop(); $('#kop-ark').hidden = false; }
+
+  // annonsen: spårningsfrågan och samtycket bara första gången, sedan hämtas och visas en belöningsannons
+  async function startaAnnonser(A) {
+    if (annonsStartad) return;
+    let info = await A.requestConsentInfo?.().catch(() => null);               // Googles samtycke (EU/EES)
+    if (info?.status === 'REQUIRED' && info.isConsentFormAvailable) info = await A.showConsentForm().catch(() => info);
+    if (info?.privacyOptionsRequirementStatus === 'REQUIRED') { spara('annonsval', true); $('#annonsval').hidden = false; }
+    const t = await A.trackingAuthorizationStatus?.().catch(() => null);       // Apples spårningsfråga (ATT)
+    if (t?.status === 'notDetermined') await A.requestTrackingAuthorization().catch(() => {});
+    await A.initialize({ initializeForTesting: annonsTest() });
+    annonsStartad = true;
+  }
+  async function visaAnnons() {
+    const A = annonser();
+    if (!A || annonsVisas) return;
+    annonsVisas = true; ritaKop();
+    kopStatus('Hämtar annonsen …');
+    try {
+      await startaAnnonser(A);
+      const t = await A.trackingAuthorizationStatus?.().catch(() => null);
+      await A.prepareRewardVideoAd({ adId: annonsEnhet(), isTesting: annonsTest(), npa: t?.status !== 'authorized' });
+      kopStatus('');
+      await A.showRewardVideoAd();                         // klar när annonsen är sedd (avbruten = fel)
+      annonsTill = Date.now() + (kopInst().annonsTimmar || 12) * 3600e3;
+      spara('annonsTill', annonsTill);
+      planeraAnnonsSlut();
+      rita();
+      kopStatus(`Klart! Hela prognosen är upplåst till kl ${klock(annonsTill)}.`);
+    } catch (e) {
+      const m = `${e?.code || ''} ${e?.message || e || ''}`;
+      kopStatus(/CANCEL|dismissed before/i.test(m) ? 'Annonsen stängdes innan den var slut, så inget låstes upp.'
+        : String(e?.code) === '1' || /no fill|no ad to show|not ready|failed to load/i.test(m) ? 'Det finns ingen annons just nu. Försök igen om en stund.'
+          : 'Annonsen gick inte att visa just nu. Försök igen om en stund.');
+    } finally {
+      annonsVisas = false; ritaKop();
+    }
+  }
 
   // ---------- knappar ----------
   document.querySelectorAll('#zoner [data-z]').forEach((b) => b.addEventListener('click', () => {
@@ -904,6 +973,10 @@
   });
   const kopArk = $('#kop-ark');
   $('#kop-val').addEventListener('click', (e) => { const b = e.target.closest('[data-sku]'); if (b) kopa(KOP.find((x) => x.sku === b.dataset.sku)); });
+  $('#kop-annons').addEventListener('click', visaAnnons);
+  // ändra samtycket till annonserna (GDPR) – knappen syns när Google sagt att valet krävs
+  if (las('annonsval', false) && annonser()) $('#annonsval').hidden = false;
+  $('#annonsval').addEventListener('click', async () => { const A = annonser(); if (!A) return; try { await A.requestConsentInfo(); await A.showPrivacyOptionsForm(); } catch { /* ok */ } });
   $('#kop-aterstall').addEventListener('click', async () => {
     kopStatus('Återställer …');
     try { const n = await lasKopen({ aterstall: true }); kopStatus(n ? `Klart: prognosen ${n} dygn framåt är upplåst.` : 'Det finns inga köp att återställa på det här Apple-ID:t.'); } catch { kopStatus('Det gick inte att återställa just nu.'); }
@@ -950,6 +1023,7 @@
 
   rita();
   satt();
+  planeraAnnonsSlut();
   try { UPD?.notifyAppReady(); } catch { /* ok */ }   // paketet startade – annars rullar pluginet tillbaka
   setTimeout(letaUppdatering, 4000);
   try { butik()?.addListener?.('transactionUpdated', () => { lasKopen().catch(() => {}); }); } catch { /* äldre */ }

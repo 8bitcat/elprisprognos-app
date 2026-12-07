@@ -72,5 +72,16 @@
 	</array>
 	<key>UIRequiresFullScreen</key>
 	<true/>
+	<key>GADApplicationIdentifier</key>
+	<string>ca-app-pub-7887713166126240~8609062145</string>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>Annonsen du väljer att titta på för att låsa upp prognosen kan anpassas efter dig. Appen och annonsen fungerar lika bra om du säger nej.</string>
+	<key>SKAdNetworkItems</key>
+	<array>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>cstr6suwn9.skadnetwork</string>
+		</dict>
+	</array>
 </dict>
 </plist>
