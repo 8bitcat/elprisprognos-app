@@ -297,6 +297,7 @@
       ritaDagar(S); ritaOversikt(S);
       const rad = $(`.dag[data-d="${oppen}"]`);
       if (rad) window.scrollTo({ top: rad.getBoundingClientRect().top + window.scrollY - toppHojd() - annonsHojd() - 12, behavior: 'smooth' });
+      betygOgonblick('diagram');
     });
     mal.replaceChildren(svg);
 
@@ -748,6 +749,29 @@
   function annonsHojd() { return 0; }
   function toppHojd() { return $('#topp').offsetHeight; }
 
+  // ---------- betygsfrågan (Carl 2026-12-07, steg 2 för fler nedladdningar) ----------
+  // Apples egen ruta «Gillar du Elprisprognos?» (SKStoreReviewController via @capacitor-community/in-app-review,
+  // appen 1.1+, samma mönster som Pixelcitys js/core/betyg.js). Den visas bara när användaren har öppnat appen minst
+  // tre olika dagar och just tittat på prognosen (öppnat ett dygn, valt 7/alla dygn eller fått bästa tiden för en
+  // maskin) för minst tredje gången, aldrig medan ett ark är öppet, och högst var 120:e dag. Apple visar den dessutom
+  // högst tre gånger om året. I 1.0 (utan tillägget) och på webben händer ingenting.
+  const BETYG_DAGAR = 120;
+  const betyg = las('betyg', {}) || {};          // { dagar: antal olika dagar, sist: 'YYYY-MM-DD', tittat, senast: ms, n }
+  if (betyg.sist !== sthlm().dag) { betyg.dagar = (betyg.dagar | 0) + 1; betyg.sist = sthlm().dag; spara('betyg', betyg); }
+  function betygOgonblick(orsak) {
+    betyg.tittat = (betyg.tittat | 0) + 1;
+    spara('betyg', betyg);
+    const P = plug('InAppReview') || window.__betygTest || null;   // (__betygTest: provkörningen i webbläsaren)
+    if (!P?.requestReview || !harPrognos()) return false;
+    if ((betyg.dagar | 0) < 3 || betyg.tittat < 3) return false;                    // inte för en ny användare
+    if (betyg.senast && Date.now() - betyg.senast < BETYG_DAGAR * 864e5) return false;   // högst var 120:e dag
+    if (document.querySelector('.ark:not([hidden])')) return false;
+    betyg.senast = Date.now(); betyg.n = (betyg.n | 0) + 1; betyg.orsak = String(orsak || '').slice(0, 12);
+    spara('betyg', betyg);
+    setTimeout(() => { try { P.requestReview()?.catch?.(() => {}); } catch { /* ok */ } }, 1500);
+    return true;
+  }
+
   // ---------- köp: lås upp prognosen (Carl 2026-12-03) ----------
   // Allt är gratis i 14 dagar från första starten. Sedan är de klara priserna och prognosen för imorgon gratis, och
   // prognosen längre fram låses upp med ett engångsköp: 4 dygn 9 kr, 7 dygn 19 kr, 10 dygn 29 kr. Den som köpt en
@@ -839,12 +863,15 @@
   $('#moms').addEventListener('click', () => { moms = !moms; spara('moms', moms); rita(); });
   document.querySelectorAll('#spann [data-n]').forEach((b) => b.addEventListener('click', () => {
     spann = +b.dataset.n; spara('spann', spann); ritaVal(); const S = serie(); ritaOversikt(S); ritaBasta(S);
+    betygOgonblick('spann');
   }));
   document.querySelectorAll('#perioder [data-p]').forEach((b) => b.addEventListener('click', () => {
     period = b.dataset.p; spara('period', period); ritaVal(); const S = serie(); ritaBasta(S); if (notis.maskin) planeraNotiser(S);
+    betygOgonblick('period');
   }));
   document.querySelectorAll('#langder [data-t]').forEach((b) => b.addEventListener('click', () => {
     langd = +b.dataset.t; spara('langd', langd); ritaVal(); const S = serie(); ritaBasta(S); if (notis.maskin) planeraNotiser(S);
+    betygOgonblick('langd');
   }));
   $('#dagar').addEventListener('click', (e) => {
     if (e.target.closest('[data-kop]')) return oppnaKop();
@@ -852,6 +879,7 @@
     if (!d) return;
     oppen = oppen === d ? null : d; spara('oppen', oppen);
     const S = serie(); ritaDagar(S); ritaOversikt(S);
+    if (oppen) betygOgonblick('dygn');
   });
   const ark = $('#ark');
   $('#installningar').addEventListener('click', () => { ark.hidden = false; });
