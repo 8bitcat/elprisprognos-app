@@ -2,7 +2,7 @@
 // och morgondagens riktiga priser för alla fyra elområden (elprisetjustnu.se), och visar:
 //   • HUVUDET överst (står still): elområde SE1–SE4, med/utan moms och priset just nu i en kompakt rad
 //     (Carl 2026-12-04: «ta bort gauge … krympa ner den», «lägg in SE1 SE2 osv … som en liten knapp», samma med moms)
-//   • INGEN REKLAM SOM VISAS AV SIG SJÄLV (Carl 2026-12-03, efter Apples andra avvisning om spårningsfrågan). Från 1.1
+//   • INGEN REKLAM SOM VISAS AV SIG SJÄLV (Carl 2026-12-03, efter Apples andra avvisning om spårningsfrågan). Från 1.2
 //     kan man själv välja en belöningsannons som låser upp hela prognosen i 12 timmar (Carl 12-07) – se «belöningsannonsen».
 //   • ÖVERSIKTEN först: stapeldiagram 7 dygn framåt (eller alla dygn prognosen räcker), klara priser fyllda och
 //     prognosen ljusare och märkt (Carl 12-04: «vi vill gärna se 7 dagar framåt direkt … så man ser att det är prognos»)
@@ -793,7 +793,7 @@
   const kopPa = () => !!(kopInst().betalning && butik() && butikPriser);
   // ---------- belöningsannonsen (Carl 2026-12-07: «låsa upp dagarna framåt om man kollar på en belöningsannons? så
   // får man dem upplåsta i 12 timmar») ----------
-  // AdMob-enheten «Reward» (package.json elpris.admob.belonning, @capacitor-community/admob, appen 1.1+). Hela
+  // AdMob-enheten «Reward» (package.json elpris.admob.belonning, @capacitor-community/admob, appen 1.2+). Hela
   // prognosen, 10 dygn, är upplåst i annonsTimmar (12) från att annonsen är sedd. Googles SDK märker enhets-id:t som
   // spårning, så Apples spårningsfråga krävs – den ställs först när man själv trycker «Titta på en annons» (appen är
   // då garanterat aktiv; 1.0 avvisades när frågan vid start inte syntes på iPad), sedan Googles samtycke (EU).

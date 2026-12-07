@@ -6,7 +6,7 @@
 #   ruby tools/apple-privacy.rb satt       ersätter med deklarationen nedan och publicerar
 # Deklarationen är en exakt kopia av Googles egen integritetsfil (PrivacyInfo.xcprivacy i GoogleMobileAds 13.11.0, den
 # version @capacitor-community/admob 8.5.0 bygger med; läst 2026-12-07). App Store Connect jämför med den – en lägre
-# deklaration ger «binary indicates that your app tracks users». Enhets-id:t är spårning → ATT-frågan krävs (1.1 ställer
+# deklaration ger «binary indicates that your app tracks users». Enhets-id:t är spårning → ATT-frågan krävs (1.2 ställer
 # den när man trycker «Titta på en annons»). Appen själv samlar inget (inställningarna sparas i telefonen).
 require 'spaceship'
 

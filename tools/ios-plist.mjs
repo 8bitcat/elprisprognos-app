@@ -1,6 +1,6 @@
 // Lägger in det appen behöver i ios/App/App/Info.plist efter `npx cap sync ios`. Kan köras hur många gånger som
 // helst (byter värdet om nyckeln redan finns). Värdena kommer ur package.json "elpris".
-//   GADApplicationIdentifier       AdMob-appens id – belöningsannonsen som låser upp prognosen i 12 timmar (1.1)
+//   GADApplicationIdentifier       AdMob-appens id – belöningsannonsen som låser upp prognosen i 12 timmar (1.2)
 //   NSUserTrackingUsageDescription texten i Apples spårningsfråga (ATT). Googles SDK märker enhets-id:t som spårning i
 //                                  sin integritetsfil, så frågan krävs. Den ställs först när man trycker «Titta på en
 //                                  annons» (aldrig vid start – 1.0 avvisades för att granskaren inte hittade den på iPad)

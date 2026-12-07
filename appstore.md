@@ -62,8 +62,7 @@ spotpris,timpris,prognos,elpriset,strömpris,värmepump,elbil,tvättmaskin,strö
 **What's New** (Nyheter, högst 4 000, utan emojier)
 ```
 Nytt i den här versionen:
-- Fyra nya notiser som du slår på under kugghjulet: när en billig eller dyr dag är på väg, när morgondagens priser är klara och när det är bästa tiden att starta tvättmaskinen, diskmaskinen eller laddningen.
-- Lås upp hela prognosen, tio dygn framåt: titta på en kort annons så är allt upplåst i 12 timmar, eller köp en gång och ha det för alltid. Idag, imorgon och i övermorgon är alltid gratis.
+- Lås upp hela prognosen, tio dygn framåt, i 12 timmar genom att titta på en kort annons. Annonsen visas bara när du själv väljer det. Idag, imorgon och i övermorgon är som förut alltid gratis, och engångsköpen finns kvar.
 - Mindre förbättringar.
 Gillar du appen? Ett betyg i App Store hjälper fler att hitta prognosen.
 ```
@@ -87,10 +86,8 @@ https://8bitcat.github.io/elprisprognos/
 ```
 1. SCREEN RECORDING
 Attached (App Review Information → Attachment), the same recording as for 1.0: a physical iPhone on the latest iOS, starting with launching the app. No accounts and no user-generated content.
-WHAT CHANGED IN 1.1:
-- Unlock the forecast: today, tomorrow and the day after are always free, and the whole 10-day forecast is free for 14 days. After that the user unlocks all 10 days either for 12 hours by watching an optional rewarded ad (Google AdMob), or permanently with a one-time in-app purchase (4, 7 or 10 days, submitted with this version).
-- APP TRACKING TRANSPARENCY: the ATT prompt is shown right after the user taps "Titta på en annons" for the first time, before any ad is requested, followed by Google's consent form (EU). To reach it: Gear icon → "Lås upp prognosen" → "Titta på en annons" (works during the free period too). The app never shows ads on its own; if the user declines, ads are non-personalized. The privacy policy and App Privacy describe the data Google collects.
-- Apple's rating prompt (SKStoreReviewController) may appear after the app has been used on three different days, at most every 120 days. New optional local notifications.
+WHAT CHANGED IN 1.2: an optional rewarded ad (Google AdMob). Today, tomorrow and the day after are always free; the full 10-day forecast is unlocked permanently with the one-time purchases approved in 1.1, or now also for 12 hours by watching a rewarded ad.
+APP TRACKING TRANSPARENCY: the ATT prompt is shown right after the user taps "Titta på en annons" for the first time, before any ad is requested, followed by Google's consent form (EU). To reach it: Gear icon → "Lås upp prognosen" → "Titta på en annons" (also available during the 14 free days). The app never shows ads on its own; if the user declines, ads are non-personalized. The privacy policy and App Privacy describe the data Google collects.
 
 2. PURPOSE AND AUDIENCE
 Most Swedish households pay a variable electricity price that changes every 15 minutes (Nord Pool spot price), and tomorrow's prices are only published around 13:00. Elprisprognos shows the current price in all four Swedish bidding zones (SE1–SE4), all quarter-hour prices for today and tomorrow, and our own forecast hour by hour 10 days ahead. It tells the user when it is cheapest to run the washing machine, dishwasher or charge an electric car, and how much they save compared with starting now. Every forecast is stored and compared with the actual price, and the app shows how accurate the forecast has been. Audience: Swedish households and small businesses with a variable electricity contract. The app is in Swedish.
