@@ -4,22 +4,22 @@
 # SESSION_UTGANGEN och slutar – Carl kör då D:\GamesProjects\mobilfabriken\app\tools\apple-inloggning.ps1.
 #   ruby tools/apple-privacy.rb [visa]     visar det som står i App Store Connect nu
 #   ruby tools/apple-privacy.rb satt       ersätter med deklarationen nedan och publicerar
-# Deklarationen följer Googles vägledning för Google Mobile Ads SDK (developers.google.com/admob/ios/privacy/data-disclosure):
-# annons-ID, ungefärlig plats, produktinteraktion och annonsdata till tredjepartsreklam och analys (spårning när
-# användaren tillåter det i ATT), kraschdata, prestandadata och övrig diagnostik till analys. Inget kopplas till
-# användarens identitet – appen har inga konton och samlar själv inget (inställningarna sparas i telefonen).
+# Deklarationen är en exakt kopia av Googles egen integritetsfil (PrivacyInfo.xcprivacy i GoogleMobileAds 13.11.0, den
+# version @capacitor-community/admob 8.5.0 bygger med; läst 2026-12-07). App Store Connect jämför med den – en lägre
+# deklaration ger «binary indicates that your app tracks users». Enhets-id:t är spårning → ATT-frågan krävs (1.1 ställer
+# den när man trycker «Titta på en annons»). Appen själv samlar inget (inställningarna sparas i telefonen).
 require 'spaceship'
 
 BUNDLE = 'io.eightbitcat.elprisprognos'
-REKLAM = %w[THIRD_PARTY_ADVERTISING ANALYTICS]
+ALLA = %w[THIRD_PARTY_ADVERTISING DEVELOPERS_ADVERTISING ANALYTICS]
 DEKLARATION = [
-  { 'category' => 'DEVICE_ID',             'purposes' => REKLAM,        'data_protections' => %w[DATA_NOT_LINKED_TO_YOU DATA_USED_TO_TRACK_YOU] },
-  { 'category' => 'COARSE_LOCATION',       'purposes' => REKLAM,        'data_protections' => %w[DATA_NOT_LINKED_TO_YOU DATA_USED_TO_TRACK_YOU] },
-  { 'category' => 'PRODUCT_INTERACTION',   'purposes' => REKLAM,        'data_protections' => %w[DATA_NOT_LINKED_TO_YOU DATA_USED_TO_TRACK_YOU] },
-  { 'category' => 'ADVERTISING_DATA',      'purposes' => REKLAM,        'data_protections' => %w[DATA_NOT_LINKED_TO_YOU DATA_USED_TO_TRACK_YOU] },
+  { 'category' => 'DEVICE_ID',             'purposes' => ALLA,          'data_protections' => %w[DATA_LINKED_TO_YOU DATA_USED_TO_TRACK_YOU] },
+  { 'category' => 'COARSE_LOCATION',       'purposes' => ALLA,          'data_protections' => %w[DATA_LINKED_TO_YOU] },
+  { 'category' => 'PRODUCT_INTERACTION',   'purposes' => ALLA,          'data_protections' => %w[DATA_LINKED_TO_YOU] },
+  { 'category' => 'ADVERTISING_DATA',      'purposes' => ALLA,          'data_protections' => %w[DATA_LINKED_TO_YOU] },
   { 'category' => 'CRASH_DATA',            'purposes' => %w[ANALYTICS], 'data_protections' => %w[DATA_NOT_LINKED_TO_YOU] },
-  { 'category' => 'PERFORMANCE_DATA',      'purposes' => %w[ANALYTICS], 'data_protections' => %w[DATA_NOT_LINKED_TO_YOU] },
-  { 'category' => 'OTHER_DIAGNOSTIC_DATA', 'purposes' => %w[ANALYTICS], 'data_protections' => %w[DATA_NOT_LINKED_TO_YOU] },
+  { 'category' => 'PERFORMANCE_DATA',      'purposes' => ALLA,          'data_protections' => %w[DATA_NOT_LINKED_TO_YOU] },
+  { 'category' => 'OTHER_DIAGNOSTIC_DATA', 'purposes' => ALLA,          'data_protections' => %w[DATA_NOT_LINKED_TO_YOU] },
 ].freeze
 
 IDFIL = File.join(Dir.home, '.secrets', 'apple-id.txt')
