@@ -3,8 +3,8 @@
 // API för det. Allt därefter fylls i här. Texterna läses ur appstore.md (kodblocken), så den filen är källan.
 //   node tools/asc-app.mjs koll        finns appen? versioner, språk, bygge, pris, granskning, åldersgräns
 //   node tools/asc-app.mjs info        App Information: kategorier, innehållsrättigheter, åldersgräns (reklam, krig, politik), namn/undertitel/integritets-URL
-//   node tools/asc-app.mjs version     iOS 1.0: copyright, manuell release, beskrivning, nyckelord, promo, support-/marknads-URL
-//   node tools/asc-app.mjs bilder      skärmbilderna i store/skarmbilder (iPhone 6,3" → APP_IPHONE_61, iPad 13" → APP_IPAD_PRO_3GEN_129)
+//   node tools/asc-app.mjs version     versionen som väntar: copyright, manuell release, beskrivning, nyckelord, promo, nyheter (från 1.1), support-/marknads-URL
+//   node tools/asc-app.mjs bilder [--om] [--mapp store/butik]   skärmbilderna i store/skarmbilder eller --mapp (iPhone 6,3" → APP_IPHONE_61, iPad 13" → APP_IPAD_PRO_3GEN_129)
 //   node tools/asc-app.mjs granskning  App Review: kontakt (kopieras från Pixelcity) + Notes
 //   node tools/asc-app.mjs pris        gratis, alla länder
 //   node tools/asc-app.mjs ny-version [--direkt]  skapa versionen i package.json appVersion (--direkt = släpps när godkänd)
@@ -54,12 +54,13 @@ function lasTexter(fil) {
     namn: block('Name', false), undertitel: block('Subtitle', false) || (MD.match(/\*\*Subtitle\*\*[^`]*`([^`]+)`/) || [])[1],
     promo: block('Promotional Text'), beskrivning: block('Description'), nyckelord: block('Keywords'),
     support: block('Support URL'), marknad: block('Marketing URL'), noter: block('Notes', false), copyright: block('Copyright', false),
+    nyheter: block("What's New", false),   // Nyheter: bara från version 1.1 (första versionen har inga)
   };
 }
 const SPRAK = { sv: lasTexter('appstore.md') };
 SPRAK.sv.namn ||= 'Elprisprognos';
 const TEXT = { integritet: 'https://8bitcat.github.io/elprisprognos/app/integritet.html', copyright: SPRAK.sv.copyright || '2026 8bitcat Productions', noter: SPRAK.sv.noter };
-const granser = [['namn', 30], ['undertitel', 30], ['promo', 170], ['beskrivning', 4000], ['nyckelord', 100], ['noter', 4000]];
+const granser = [['namn', 30], ['undertitel', 30], ['promo', 170], ['beskrivning', 4000], ['nyckelord', 100], ['noter', 4000], ['nyheter', 4000]];
 for (const [loc, T] of Object.entries(SPRAK)) for (const [k, max] of granser) if (T[k] && T[k].length > max) throw new Error(`${loc} ${k} är ${T[k].length} tecken (högst ${max})`);
 const lokal = (lista, loc) => lista.find((l) => l.attributes.locale === loc) || lista.find((l) => l.attributes.locale.split('-')[0] === loc.split('-')[0]);
 
@@ -155,9 +156,10 @@ async function version() {
   for (const [loc, T] of Object.entries(SPRAK)) {
     const finns = lokal(lok, loc);
     const attr = { description: T.beskrivning, keywords: T.nyckelord, promotionalText: T.promo, supportUrl: T.support, marketingUrl: T.marknad };
+    if (T.nyheter && v.attributes.versionString !== '1.0') attr.whatsNew = T.nyheter;
     if (finns) await call('PATCH', `/v1/appStoreVersionLocalizations/${finns.id}`, { data: { type: 'appStoreVersionLocalizations', id: finns.id, attributes: attr } });
     else await call('POST', '/v1/appStoreVersionLocalizations', { data: { type: 'appStoreVersionLocalizations', attributes: { locale: loc, ...attr }, relationships: { appStoreVersion: rel('appStoreVersions', v.id) } } });
-    console.log(`✓ ${loc}: beskrivning (${T.beskrivning.length}), nyckelord (${T.nyckelord.length}), promo (${T.promo.length}), support- och marknads-URL`);
+    console.log(`✓ ${loc}: beskrivning (${T.beskrivning.length}), nyckelord (${T.nyckelord.length}), promo (${T.promo.length}), ${attr.whatsNew ? `nyheter (${attr.whatsNew.length}), ` : ''}support- och marknads-URL`);
   }
 }
 
@@ -189,7 +191,7 @@ async function bilder() {
   for (const [loc, under] of [['sv', '']]) {
     const l = lokal(lok, loc);
     if (!l) { console.log(`✗ ingen lokalisering ${loc} – kör version först`); continue; }
-    const mapp = path.join(APP, 'store', 'skarmbilder', under);
+    const mapp = opt('mapp') ? path.resolve(APP, opt('mapp')) : path.join(APP, 'store', 'skarmbilder', under);   // --mapp store/butik = bilderna med rubrik (tools/butiksbilder.mjs)
     if (!fs.existsSync(mapp)) { console.log(`✗ ${mapp} saknas – kör node tools/skarmbilder.mjs${under ? ' --lang ' + under : ''}`); continue; }
     console.log(`${loc}:`);
     await bilderFor(l, mapp);
