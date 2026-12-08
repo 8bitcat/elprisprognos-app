@@ -1,5 +1,6 @@
 import UIKit
 import Capacitor
+import WebKit
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -39,6 +40,21 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         let config = UISceneConfiguration(name: "Default Configuration",
                                           sessionRole: connectingSceneSession.role)
         config.delegateClass = SceneDelegate.self
+        return config
+    }
+}
+
+// TestFlight-läget (Carl 2026-12-08: «slå på testläget i TestFlight så jag kan prova det»). Ett TestFlight-bygge har
+// Apples sandlådekvitto (sandboxReceipt) i stället för App Store-kvittot. Då sätts window.__testflight = true innan
+// sidan laddas, och app.js slår på låset och belöningsannonsen bara där. App Store-användarna påverkas inte.
+// (Även App Review kör med sandlådekvitto – stängs av med "testflight": {"betalning": false} i app/installningar.json.)
+class MainViewController: CAPBridgeViewController {
+    override func webViewConfiguration(for instanceConfiguration: InstanceConfiguration) -> WKWebViewConfiguration {
+        let config = super.webViewConfiguration(for: instanceConfiguration)
+        if Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt" {
+            config.userContentController.addUserScript(WKUserScript(source: "window.__testflight = true;",
+                                                                    injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         return config
     }
 }

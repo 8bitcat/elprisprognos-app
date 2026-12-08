@@ -788,7 +788,12 @@
   let kopt = las('kopt', { niva: 0 });
   let butikPriser = null;   // sku → Apples prissträng («9,00 kr»), när produkterna är hämtade
   const butik = () => plug('NativePurchases');
-  const kopInst = () => ({ betalning: false, provdagar: 14, gratisDygn: 2, ...(D.app || {}) });
+  // TestFlight-läget (Carl 2026-12-08): i ett TestFlight-bygge (window.__testflight, sätts av MainViewController i
+  // AppDelegate.swift) är låset på utan provperiod och annonserna är Googles testannonser, oavsett vad som gäller för
+  // App Store-användarna. Kan ändras med "testflight": {…} i app/installningar.json.
+  const testflight = () => window.__testflight === true;
+  const kopInst = () => ({ betalning: false, provdagar: 14, gratisDygn: 2, ...(D.app || {}),
+    ...(testflight() ? { betalning: true, provdagar: 0, annonsTest: true, ...(D.app?.testflight || {}) } : {}) });
   const provKvar = () => kopInst().provdagar - Math.floor((Date.now() - Date.parse(las('forstaStart', new Date().toISOString()))) / 864e5);
   const kopPa = () => !!(kopInst().betalning && butik() && butikPriser);
   // ---------- belöningsannonsen (Carl 2026-12-07: «låsa upp dagarna framåt om man kollar på en belöningsannons? så
@@ -985,7 +990,7 @@
   kopArk.addEventListener('click', (e) => { if (e.target === kopArk) kopArk.hidden = true; });
   $('#kop-inst-knapp').addEventListener('click', () => { ark.hidden = true; oppnaKop(); });
   $('#oversikt-info').addEventListener('click', (e) => { if (e.target.closest('[data-kop]')) oppnaKop(); });
-  $('#version').textContent = `Version ${CFG.version || ''} (${CFG.webVersion || ''}) · prognos från 8bitcat.github.io/elprisprognos`;
+  $('#version').textContent = `Version ${CFG.version || ''} (${CFG.webVersion || ''})${testflight() ? ' · TestFlight-läge' : ''} · prognos från 8bitcat.github.io/elprisprognos`;
 
   // ---------- självuppdatering (Carl 2026-12-03: «gör så att vi kan uppdatera appen inifrån, så vi inte måste
   // släppa ny app») ----------
