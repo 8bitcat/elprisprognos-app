@@ -794,6 +794,8 @@
   const testflight = () => window.__testflight === true;
   const kopInst = () => ({ betalning: false, provdagar: 14, gratisDygn: 2, ...(D.app || {}),
     ...(testflight() ? { betalning: true, provdagar: 0, annonsTest: true, ...(D.app?.testflight || {}) } : {}) });
+  // i TestFlight-läget räknas köpen bort (de skulle dölja annonsknappen), utom med "testflight": {"kop": true}
+  const niva = () => (testflight() && !kopInst().kop ? 0 : kopt.niva);
   const provKvar = () => kopInst().provdagar - Math.floor((Date.now() - Date.parse(las('forstaStart', new Date().toISOString()))) / 864e5);
   const kopPa = () => !!(kopInst().betalning && butik() && butikPriser);
   // ---------- belöningsannonsen (Carl 2026-12-07: «låsa upp dagarna framåt om man kollar på en belöningsannons? så
@@ -820,11 +822,11 @@
   }
   // hur många dygn framåt prognosen visas (Infinity = allt)
   function synligaDygn() {
-    if (!lasPa() || kopt.niva >= 10 || provKvar() > 0 || annonsAktiv()) return Infinity;
-    return Math.max(kopt.niva, kopInst().gratisDygn);
+    if (!lasPa() || niva() >= 10 || provKvar() > 0 || annonsAktiv()) return Infinity;
+    return Math.max(niva(), kopInst().gratisDygn);
   }
   function kopRad(S) {
-    if (!lasPa() || kopt.niva >= 10) return '';
+    if (!lasPa() || niva() >= 10) return '';
     if (annonsAktiv() && provKvar() <= 0) return ` <span class="liten-rad">Hela prognosen är upplåst till kl ${klock(annonsTill)}.</span>`;
     if (S.lasta?.length) return ` <button class="lank" data-kop="1">🔒 ${S.lasta.length} dygn till med prognos – lås upp</button>`;
     const k = provKvar();
@@ -870,7 +872,7 @@
     const pa = lasPa();
     $('#kop-inst').hidden = !pa;
     if (!pa) return;
-    const n = kopt.niva, k = provKvar(), timmar = kopInst().annonsTimmar || 12;
+    const n = niva(), k = provKvar(), timmar = kopInst().annonsTimmar || 12;
     const gratis = kopInst().gratisDygn === 2 ? 'Idag, imorgon och i övermorgon är alltid gratis.' : `Prognosen ${kopInst().gratisDygn} dygn framåt är alltid gratis.`;
     const lage = n >= 10 ? 'Du har låst upp hela prognosen, 10 dygn framåt. Tack!'
       : k > 0 ? `Provperiod: hela prognosen är gratis i ${k} ${k === 1 ? 'dag' : 'dagar'} till.`

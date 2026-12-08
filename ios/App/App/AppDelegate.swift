@@ -49,12 +49,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 // sidan laddas, och app.js slår på låset och belöningsannonsen bara där. App Store-användarna påverkas inte.
 // (Även App Review kör med sandlådekvitto – stängs av med "testflight": {"betalning": false} i app/installningar.json.)
 class MainViewController: CAPBridgeViewController {
-    override func webViewConfiguration(for instanceConfiguration: InstanceConfiguration) -> WKWebViewConfiguration {
-        let config = super.webViewConfiguration(for: instanceConfiguration)
+    // capacitorDidLoad: webbvyn finns men sidan är inte laddad. (webViewConfiguration duger inte – Capacitor byter ut
+    // userContentController efteråt, så skriptet försvann i bygge 9.)
+    override func capacitorDidLoad() {
+        super.capacitorDidLoad()
         if Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt" {
-            config.userContentController.addUserScript(WKUserScript(source: "window.__testflight = true;",
-                                                                    injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            webView?.configuration.userContentController.addUserScript(WKUserScript(source: "window.__testflight = true;",
+                                                                                     injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
-        return config
     }
 }
