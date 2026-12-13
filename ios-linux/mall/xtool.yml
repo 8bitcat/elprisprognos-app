@@ -1,0 +1,11 @@
+version: 1
+# Mall: forbered.sh fyller i bundle-id och produktnamn (variant.sh).
+bundleID: @BUNDLE@
+product: @APPNAMN@
+infoPath: Info.plist
+entitlementsPath: App.entitlements
+# Läggs i appens rot. public/ = appen (www via cap sync), resten från ios/App/App (forbered.sh)
+resources:
+  - res/public
+  - res/capacitor.config.json
+  - res/config.xml
