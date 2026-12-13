@@ -735,7 +735,7 @@
   }
   function rita() {
     const S = serie();
-    ritaVal(); ritaNu(S); ritaLaget(); ritaOversikt(S); ritaDagar(S); ritaBasta(S); ritaTraning(); ritaOm(); ritaZonSakerhet();
+    ritaVal(); ritaNu(S); ritaLaget(); ritaOversikt(S); ritaDagar(S); ritaBasta(S); ritaTraning(); ritaOm(); ritaZonSakerhet(); ritaKop();
     planeraNotiser(S);
     const u = (prognosFor() || D.senaste?.SE3)?.utfardad;
     $('#uppdaterad').textContent = (u ? `Senaste prognosen gjordes ${datum.format(middag(u.slice(0, 10))).replace(/\.$/, '')} kl ${u.slice(11, 16)}. ` : '')
@@ -828,7 +828,7 @@
   function kopRad(S) {
     if (!lasPa() || niva() >= 10) return '';
     if (annonsAktiv() && provKvar() <= 0) return ` <span class="liten-rad">Hela prognosen är upplåst till kl ${klock(annonsTill)}.</span>`;
-    if (S.lasta?.length) return ` <button class="lank" data-kop="1">🔒 ${S.lasta.length} dygn till med prognos – lås upp</button>`;
+    if (S.lasta?.length) return `<button class="knapp primar las-upp" data-kop="1">🔒 ${S.lasta.length} dygn till är låsta${billigast() ? ` – lås upp från ${billigast()}` : ''}</button>`;
     const k = provKvar();
     return k > 0 ? ` <span class="liten-rad">Hela prognosen är gratis i ${k} ${k === 1 ? 'dag' : 'dagar'} till.</span>` : '';
   }
@@ -854,7 +854,7 @@
     sattNiva(n);
     return n;
   }
-  const kopStatus = (t) => { $('#kop-status').textContent = t; };
+  const kopStatus = (t) => { $('#kop-status').textContent = t; $('#kop-kort-status').textContent = t; };
   async function kopa(k) {
     const P = butik();
     if (!P || !k) return;
@@ -868,7 +868,27 @@
       kopStatus(/pending|deferred/i.test(m) ? 'Köpet väntar på godkännande och kommer in när det är klart.' : /cancel/i.test(m) ? '' : 'Köpet gick inte igenom. Försök igen om en stund.');
     }
   }
+  // köpen man kan göra från nivån man har (4/7/10 dygn eller uppgraderingar), lägst först
+  const kopVal = () => KOP.filter((x) => x.fran === niva() && x.niva > niva() && butikPriser?.[x.sku]);
+  const billigast = () => (kopPa() ? butikPriser[kopVal()[0]?.sku] || '' : '');
+  const kopKnapp = (x, n) => `<button class="knapp kop-knapp${x.niva === 10 ? ' primar' : ''}" data-sku="${x.sku}"><span>${n ? `Uppgradera till ${x.niva} dygn` : `Prognos ${x.niva} dygn framåt`}</span><b>${esc(butikPriser[x.sku])}</b></button>`;
+  // Köpkortet under diagrammet (Carl 2026-12-13: «lägg istället tydligt att man kan köpa prognosen»): syns så fort
+  // köpen är på och allt inte är upplåst, även under provperioden, med priserna direkt på knapparna.
+  function ritaKopKort() {
+    const kort = $('#kop-kort'), n = niva(), val = kopVal();
+    kort.hidden = !(lasPa() && kopPa() && n < 10 && val.length);
+    if (kort.hidden) return;
+    const k = provKvar(), g = kopInst().gratisDygn;
+    const gratis = g === 2 ? 'Idag, imorgon och i övermorgon är alltid gratis' : `Prognosen ${g} dygn framåt är alltid gratis`;
+    $('#kop-kort-rubrik').textContent = n ? `Se prognosen längre fram` : 'Se hela prognosen, 10 dygn framåt';
+    $('#kop-kort-text').textContent = n ? `Du ser prognosen ${n} dygn framåt. Uppgradera så ser du längre fram, för alltid.`
+      : k > 0 ? `Just nu är hela prognosen gratis i ${k} ${k === 1 ? 'dag' : 'dagar'} till. Sedan: ${gratis.charAt(0).toLowerCase() + gratis.slice(1)}, och resten låser du upp för alltid med ett engångsköp.`
+        : `${gratis}. Lås upp fler dygn för alltid med ett engångsköp.`;
+    $('#kop-kort-val').innerHTML = val.map((x) => kopKnapp(x, n)).join('');
+  }
   function ritaKop() {
+    ritaKopKort();
+    $('#reklam-text').textContent = annonsPa() ? 'Appen sparar inga uppgifter om dig. Reklam visas bara om du själv väljer att titta på en annons för att låsa upp prognosen.' : 'Appen sparar inga uppgifter om dig och visar ingen reklam.';
     const pa = lasPa();
     $('#kop-inst').hidden = !pa;
     if (!pa) return;
@@ -887,8 +907,7 @@
     const visaAnnonsKnapp = n < 10 && annonsPa() && !annonsVisas;
     $('#kop-annons').hidden = !visaAnnonsKnapp;
     $('#kop-annons').innerHTML = `<span>▶ ${annonsAktiv() ? `Titta på en till – ${timmar} timmar från nu` : 'Titta på en annons'}</span><b>${timmar} tim gratis</b>`;
-    const val = KOP.filter((x) => x.fran === n && x.niva > n && butikPriser?.[x.sku]);
-    $('#kop-val').innerHTML = val.map((x) => `<button class="knapp kop-knapp" data-sku="${x.sku}"><span>${n ? `Uppgradera till ${x.niva} dygn` : `Prognos ${x.niva} dygn framåt`}</span><b>${esc(butikPriser[x.sku])}</b></button>`).join('');
+    $('#kop-val').innerHTML = kopVal().map((x) => kopKnapp(x, n)).join('');
     $('#kop-aterstall').hidden = !kopPa();
   }
   function oppnaKop() { if (!lasPa()) return; kopStatus(''); ritaKop(); $('#kop-ark').hidden = false; }
@@ -981,6 +1000,8 @@
   const kopArk = $('#kop-ark');
   $('#kop-val').addEventListener('click', (e) => { const b = e.target.closest('[data-sku]'); if (b) kopa(KOP.find((x) => x.sku === b.dataset.sku)); });
   $('#kop-annons').addEventListener('click', visaAnnons);
+  $('#kop-kort-val').addEventListener('click', (e) => { const b = e.target.closest('[data-sku]'); if (b) kopa(KOP.find((x) => x.sku === b.dataset.sku)); });
+  $('#kop-kort-aterstall').addEventListener('click', () => $('#kop-aterstall').click());
   // ändra samtycket till annonserna (GDPR) – knappen syns när Google sagt att valet krävs
   if (las('annonsval', false) && annonser()) $('#annonsval').hidden = false;
   $('#annonsval').addEventListener('click', async () => { const A = annonser(); if (!A) return; try { await A.requestConsentInfo(); await A.showPrivacyOptionsForm(); } catch { /* ok */ } });

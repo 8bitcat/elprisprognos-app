@@ -215,3 +215,10 @@ footer { padding: 4px 4px 0; }
 .kop-knapp { display: flex; justify-content: space-between; align-items: center; text-align: left; }
 .kop-knapp b { font-variant-numeric: tabular-nums; }
 #kop-inst h3 { margin: 16px 0 2px; }
+/* köpkortet under diagrammet (Carl 2026-12-13) */
+.kop-kort { border: 2px solid var(--bla); }
+.kop-kort h2 { margin-bottom: 4px; }
+.kop-kort .kop-knapp { margin-top: 8px; }
+.kop-kort .kop-knapp b { font-size: 16px; }
+.las-upp { margin-top: 10px; text-align: center; }
+[hidden] { display: none !important; }   /* .knapp/.kop-knapp sätter display och vann över hidden-attributet */
