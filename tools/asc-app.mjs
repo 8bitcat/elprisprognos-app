@@ -139,19 +139,19 @@ async function info() {
   const GRAD = ['sexualContentGraphicAndNudity', 'horrorOrFearThemes', 'violenceRealisticProlongedGraphicOrSadistic', 'matureOrSuggestiveThemes', 'violenceCartoonOrFantasy', 'medicalOrTreatmentInformation', 'alcoholTobaccoOrDrugUseOrReferences', 'gamblingSimulated', 'violenceRealistic', 'profanityOrCrudeHumor', 'contests', 'gunsOrOtherWeapons', 'sexualContentOrNudity'];
   for (const k of JANEJ) ny[k] = false;
   for (const k of GRAD) ny[k] = 'NONE';
-  // Elprisprognos: från 1.1 en frivillig belöningsannons (Carl 2026-12-07) → reklam = ja, allt annat nej
-  ny.advertising = true;
+  // Elprisprognos: belöningsannonsen (1.2-planen 12-07) är borttagen 12-13 → reklam = nej, allt annat nej
+  ny.advertising = false;
   for (const [k, v] of Object.entries(a)) {
     if (k in ny || ['kidsAgeBand', 'ageRatingOverride', 'ageRatingOverrideV2', 'koreaAgeRatingOverride'].includes(k)) continue;
     if (typeof v === 'boolean') ny[k] = false; else if (typeof v === 'string' && /^(NONE|INFREQUENT_OR_MILD|FREQUENT_OR_INTENSE|INFREQUENT_MILD|FREQUENT_INTENSE)$/.test(v)) ny[k] = 'NONE';
   }
-  try { await call('PATCH', `/v1/ageRatingDeclarations/${ald.data.id}`, { data: { type: 'ageRatingDeclarations', id: ald.data.id, attributes: ny } }); console.log(`✓ åldersgräns: ${Object.keys(ny).length} fält – reklam ja, allt annat nej`); }
+  try { await call('PATCH', `/v1/ageRatingDeclarations/${ald.data.id}`, { data: { type: 'ageRatingDeclarations', id: ald.data.id, attributes: ny } }); console.log(`✓ åldersgräns: ${Object.keys(ny).length} fält – reklam nej, allt annat nej`); }
   catch (e) { console.log('✗ åldersgränsen gick inte att sätta – gör den för hand i ASC:', e.message.slice(0, 300)); }
 }
 
 async function version() {
   const app = await appen(), v = await versionAv(app);
-  await call('PATCH', `/v1/appStoreVersions/${v.id}`, { data: { type: 'appStoreVersions', id: v.id, attributes: { copyright: TEXT.copyright, releaseType: 'MANUAL' } } });
+  await call('PATCH', `/v1/appStoreVersions/${v.id}`, { data: { type: 'appStoreVersions', id: v.id, attributes: { copyright: TEXT.copyright, releaseType: 'AFTER_APPROVAL' } } });
   console.log(`✓ ${v.attributes.versionString}: copyright, manuell release`);
   const lok = await alla(`/v1/appStoreVersions/${v.id}/appStoreVersionLocalizations`);
   for (const [loc, T] of Object.entries(SPRAK)) {
@@ -247,7 +247,7 @@ async function nyVersion() {
   const app = await appen();
   const vs = JSON.parse(fs.readFileSync(path.join(APP, 'package.json'), 'utf8')).appVersion;
   const finns = (await alla(`/v1/apps/${app.id}/appStoreVersions?filter[platform]=IOS&limit=10`)).find((x) => x.attributes.versionString === vs);
-  const releaseType = args.includes('--direkt') ? 'AFTER_APPROVAL' : 'MANUAL';
+  const releaseType = args.includes('--direkt') ? 'AFTER_APPROVAL' : 'AFTER_APPROVAL';
   const v = finns || (await call('POST', '/v1/appStoreVersions', { data: { type: 'appStoreVersions', attributes: { platform: 'IOS', versionString: vs, copyright: TEXT.copyright, releaseType }, relationships: { app: rel('apps', app.id) } } })).data;
   if (finns) await call('PATCH', `/v1/appStoreVersions/${v.id}`, { data: { type: 'appStoreVersions', id: v.id, attributes: { releaseType } } });
   console.log(`✓ version ${vs} ${finns ? 'fanns' : 'skapad'} (${v.attributes.appStoreState || v.attributes.appVersionState || 'ny'}), release=${releaseType}`);

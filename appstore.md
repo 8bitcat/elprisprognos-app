@@ -49,9 +49,9 @@ Prognosen bygger på väderprognoser för vind och temperatur, kärnkraftens pla
 Varje prognos sparas och jämförs med det riktiga priset. Appen visar hur mycket dygnets snittpris i genomsnitt har missat, från ett till tio dygn i förväg, och hur modellen blir bättre ju längre vi tränar den.
 
 LÅS UPP HELA PROGNOSEN
-Idag, imorgon och i övermorgon är alltid gratis, och de första 14 dagarna är hela prognosen gratis. Sedan låser du upp alla tio dygnen i 12 timmar genom att titta på en kort annons, eller för alltid med ett engångsköp.
+Idag, imorgon och i övermorgon är alltid gratis, och de första 14 dagarna är hela prognosen gratis. Sedan låser du upp alla tio dygnen för alltid med ett engångsköp, utan abonnemang.
 
-Priserna är spotpris utan nätavgift och energiskatt. Appen har inga konton och sparar inga uppgifter om dig. Reklam visas bara när du själv väljer att titta på en annons.
+Priserna är spotpris utan nätavgift och energiskatt. Appen har inga konton, ingen reklam och sparar inga uppgifter om dig.
 ```
 
 **Keywords** (högst 100, komman utan mellanslag, inga ord som redan står i namn eller undertitel)
