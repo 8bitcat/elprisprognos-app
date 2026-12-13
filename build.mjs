@@ -17,7 +17,7 @@ fs.cpSync(SRC, WWW, { recursive: true });
 fs.writeFileSync(path.join(WWW, 'config.js'), `window.ELPRIS = ${JSON.stringify(CFG, null, 2)};\n`);
 
 // appen får bara prata med prognosens API och elprisetjustnu.se
-const tillatna = [CFG.api, CFG.priser, CFG.integritet, CFG.uppdatering, 'http://www.w3.org'].map((u) => new URL(u).origin);   // w3.org = SVG-namnrymden
+const tillatna = [CFG.api, CFG.priser, CFG.integritet, CFG.uppdatering, 'http://www.w3.org', 'https://stats.8bitcat.io', 'https://apps.apple.com'].map((u) => new URL(u).origin);   // w3.org = SVG-namnrymden
 const fel = [];
 for (const f of fs.readdirSync(WWW)) {
   if (!/\.(js|html|css)$/.test(f) || f === 'config.js') continue;

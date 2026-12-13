@@ -297,7 +297,7 @@
       ritaDagar(S); ritaOversikt(S);
       const rad = $(`.dag[data-d="${oppen}"]`);
       if (rad) window.scrollTo({ top: rad.getBoundingClientRect().top + window.scrollY - toppHojd() - annonsHojd() - 12, behavior: 'smooth' });
-      betygOgonblick('diagram');
+      betygOgonblick('diagram'); S8('dag_oppnad');
     });
     mal.replaceChildren(svg);
 
@@ -675,7 +675,7 @@
     info.hidden = true;
     if (ruta.checked && N) {
       let p = await N.checkPermissions().catch(() => null);
-      if (p?.display !== 'granted') p = await N.requestPermissions().catch(() => null);
+      if (p?.display !== 'granted') { p = await N.requestPermissions().catch(() => null); S8(p?.display === 'granted' ? 'notis_ja' : 'notis_nej'); }
       if (p?.display !== 'granted') {
         ruta.checked = false;
         info.hidden = false; info.textContent = 'Appen får inte skicka notiser. Slå på det under Inställningar → Notiser → Elprisprognos.';
@@ -768,7 +768,7 @@
     if (document.querySelector('.ark:not([hidden])')) return false;
     betyg.senast = Date.now(); betyg.n = (betyg.n | 0) + 1; betyg.orsak = String(orsak || '').slice(0, 12);
     spara('betyg', betyg);
-    setTimeout(() => { try { P.requestReview()?.catch?.(() => {}); } catch { /* ok */ } }, 1500);
+    setTimeout(() => { try { P.requestReview()?.catch?.(() => {}); S8('betyg_fragad'); } catch { /* ok */ } }, 1500);
     return true;
   }
 
@@ -784,6 +784,9 @@
     { sku: SKU + 'uppgradering.4till7', niva: 7, fran: 4 }, { sku: SKU + 'uppgradering.4till10', niva: 10, fran: 4 },
     { sku: SKU + 'uppgradering.7till10', niva: 10, fran: 7 },
   ];
+  // anonym statistik till stats.8bitcat.io (grundregel 10, 2026-12-13): slumpat id, vilka dagar appen används, händelser
+  const S8 = (h) => { try { window.stats8?.h(h); } catch { /* ok */ } };
+  try { const f = las('forstaStart', null); window.stats8?.start('elprisprognos', { version: `${CFG.version} (${CFG.webVersion})`, befintlig: !!f, forsta: f ? new Date(f) : undefined }); } catch { /* ok */ }
   if (!las('forstaStart', null)) spara('forstaStart', new Date().toISOString());
   let kopt = las('kopt', { niva: 0 });
   let butikPriser = null;   // sku → Apples prissträng («9,00 kr»), när produkterna är hämtade
@@ -862,6 +865,7 @@
     try {
       await P.purchaseProduct({ productIdentifier: k.sku, productType: 'inapp', quantity: 1 });
       sattNiva(Math.max(kopt.niva, k.niva));
+      S8('kop'); S8('kop_' + k.niva);
       kopStatus(`Tack! Nu ser du prognosen ${k.niva} dygn framåt.`);
     } catch (e) {
       const m = String(e?.message || e || '');
@@ -888,7 +892,7 @@
   }
   function ritaKop() {
     ritaKopKort();
-    $('#reklam-text').textContent = annonsPa() ? 'Appen sparar inga uppgifter om dig. Reklam visas bara om du själv väljer att titta på en annons för att låsa upp prognosen.' : 'Appen sparar inga uppgifter om dig och visar ingen reklam.';
+    $('#reklam-text').textContent = 'Appen visar ingen reklam och sparar inga uppgifter om dig. Den skickar anonym statistik (ett slumpat id och vilka dagar appen används) för att bli bättre.';
     const pa = lasPa();
     $('#kop-inst').hidden = !pa;
     if (!pa) return;
@@ -982,13 +986,26 @@
   $('#stang').addEventListener('click', stang);
   ark.addEventListener('click', (e) => { if (e.target === ark) stang(); });
   $('#integritet').addEventListener('click', () => window.open(CFG.integritet, '_blank'));
+  // «Fler appar från 8bitcat» (grundregel 9) och Betygsätt-knappen (grundregel 8: knappen länkar, frågar aldrig själv)
+  const FLERSPEL = [
+    ['6818844405', 'Pixelcity: Familj & husdjur'], ['6839119728', 'Mobilfabriken: Tycoon'], ['6840295031', 'Imperium: Lagar & Nationer'],
+    ['6843512242', 'Last Fire: Survive the Night'], ['6843474604', 'Moon Dust Inc'], ['6843678986', '2011 Jupiter Incident Lite'],
+    ['6844266864', 'Add & Conquer'], ['6845551031', 'Survive the Sea'], ['6845627013', 'Kurvkungen'],
+    ['6841989640', 'Momiji: Lär dig japanska'], ['6840662887', 'Strength Stretching'], ['6821125548', 'Pixelskolan: Matte & läxor'],
+  ];
+  $('#flerspel').innerHTML = FLERSPEL.map(([id, n]) => `<button class="fs" data-id="${id}"><img src="flerspel/${id}.jpg" alt="" loading="lazy"><span>${esc(n)}</span></button>`).join('');
+  $('#flerspel').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-id]');
+    if (b) { S8('flerspel'); window.open(`https://apps.apple.com/app/id${b.dataset.id}?pt=129555837&ct=elprisprognos-flerspel&mt=8`, '_blank'); }
+  });
+  $('#betygsatt').addEventListener('click', () => { S8('betygsatt'); window.open('https://apps.apple.com/app/id6842198520?action=write-review', '_blank'); });
   for (const k of NOTISER) { const r = $('#notis-' + k); r.checked = notis[k]; r.addEventListener('change', (e) => slaPaNotis(e.target, k)); }
   document.querySelectorAll('#tr-zon [data-z]').forEach((b) => b.addEventListener('click', () => { trZon = b.dataset.z; ritaTraning(); }));
   document.querySelectorAll('#tr-h [data-h]').forEach((b) => b.addEventListener('click', () => { trH = +b.dataset.h; spara('trH', trH); ritaTraning(); }));
   document.querySelectorAll('#tr-enhet [data-e]').forEach((b) => b.addEventListener('click', () => { trEnhet = b.dataset.e; spara('trEnhet', trEnhet); ritaTraning(); }));
   const pv = $('#paverkan-ark');
   const oppnaPv = () => { if (!D.paverkan) return; ritaPaverkan(); pv.hidden = false; pv.querySelector('.ark-inner').scrollTop = 0; };
-  $('#laget').addEventListener('click', oppnaPv);
+  $('#laget').addEventListener('click', () => { S8('laget_oppnat'); oppnaPv(); });
   $('#laget-varning').addEventListener('click', oppnaPv);
   const stangPv = () => { pv.hidden = true; };
   $('#pv-stang').addEventListener('click', stangPv);

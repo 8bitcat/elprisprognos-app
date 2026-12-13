@@ -222,3 +222,10 @@ footer { padding: 4px 4px 0; }
 .kop-kort .kop-knapp b { font-size: 16px; }
 .las-upp { margin-top: 10px; text-align: center; }
 [hidden] { display: none !important; }   /* .knapp/.kop-knapp sätter display och vann över hidden-attributet */
+
+/* Fler appar från 8bitcat (inställningarna): ikonrutnät i appens egen stil */
+.flerspel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 6px 0 14px; }
+.flerspel .fs { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; background: rgba(255,255,255,.04);
+  border: 1px solid rgba(255,255,255,.08); border-radius: 12px; color: inherit; font: inherit; font-size: 11px; line-height: 1.25; cursor: pointer; }
+.flerspel .fs img { width: 56px; height: 56px; border-radius: 13px; }
+.flerspel .fs span { text-align: center; opacity: .85; }

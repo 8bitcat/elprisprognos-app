@@ -63,7 +63,7 @@ spotpris,timpris,prognos,elpriset,strömpris,värmepump,elbil,tvättmaskin,strö
 ```
 Nytt i den här versionen:
 - Tydligare hur du låser upp hela prognosen, tio dygn framåt: priserna syns direkt under diagrammet. Idag, imorgon och i övermorgon är som förut alltid gratis.
-- Appen har ingen reklam och samlar inga uppgifter om dig.
+- Appen har ingen reklam och samlar inga uppgifter som kan kopplas till dig.
 - Mindre förbättringar.
 Gillar du appen? Ett betyg i App Store hjälper fler att hitta prognosen.
 ```
@@ -87,7 +87,7 @@ https://8bitcat.github.io/elprisprognos/
 ```
 1. SCREEN RECORDING
 Attached (App Review Information → Attachment), the same recording as for 1.0: a physical iPhone on the latest iOS, starting with launching the app. No accounts and no user-generated content.
-WHAT CHANGED IN 1.2: the planned rewarded ad has been removed. The app contains no ads, no ad SDK, no App Tracking Transparency prompt and collects no data. The one-time purchases approved in 1.1 are now shown more clearly: a button and a price card directly under the chart.
+WHAT CHANGED IN 1.2: the planned rewarded ad has been removed. The app contains no ads, no ad SDK and no App Tracking Transparency prompt. It sends anonymous usage statistics (random install ID, days used, named steps) to our own server stats.8bitcat.io, not linked to the user and never used for tracking (declared in App Privacy). The one-time purchases approved in 1.1 are now shown more clearly: a button and a price card directly under the chart.
 IN-APP PURCHASES (approved in 1.1): today, tomorrow and the day after are always free; the full 10-day forecast is unlocked with a one-time purchase (4, 7 or 10 days, plus upgrades). To reach them: Gear icon → "Lås upp prognosen", or the button under the chart. In a sandbox/TestFlight install the lock is switched on immediately (without the 14 free days) so that the purchases can be tested; "Återställ köp" restores earlier purchases.
 
 2. PURPOSE AND AUDIENCE
@@ -109,7 +109,7 @@ Forecasts cover all four zones (SE1, SE2 and SE4 are derived from the SE3 foreca
 - GitHub Pages (8bitcat.github.io/elprisprognos): hosts our forecast and accuracy data (JSON), the privacy policy and the support page. The forecast is computed by us once a day from public data (Open-Meteo/ECMWF weather forecasts, ENTSO-E, Nord Pool UMM, NVE reservoir levels).
 - GitHub Releases: content updates of the app's bundled HTML/JS/CSS (same features and purpose, guideline 3.3.1(B)); the app never executes code outside its web view.
 - Apple StoreKit: the one-time purchases. No ads.
-No analytics, authentication or AI services are used.
+- stats.8bitcat.io: our own anonymous usage statistics (see above). No third-party analytics, authentication or AI services are used.
 
 5. REGIONAL DIFFERENCES
 The app is only distributed in Sweden. It shows actual prices and forecasts for all four Swedish bidding zones (SE1–SE4). It works the same everywhere.
