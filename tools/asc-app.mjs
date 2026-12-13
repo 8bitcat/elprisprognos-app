@@ -3,7 +3,7 @@
 // API för det. Allt därefter fylls i här. Texterna läses ur appstore.md (kodblocken), så den filen är källan.
 //   node tools/asc-app.mjs koll        finns appen? versioner, språk, bygge, pris, granskning, åldersgräns
 //   node tools/asc-app.mjs info        App Information: kategorier, innehållsrättigheter, åldersgräns (reklam, krig, politik), namn/undertitel/integritets-URL
-//   node tools/asc-app.mjs version     versionen som väntar: copyright, manuell release, beskrivning, nyckelord, promo, nyheter (från 1.1), support-/marknads-URL
+//   node tools/asc-app.mjs version     versionen som väntar: copyright, release efter godkännande, beskrivning, nyckelord, promo, nyheter (från 1.1), support-/marknads-URL
 //   node tools/asc-app.mjs bilder [--om] [--mapp store/butik]   skärmbilderna i store/skarmbilder eller --mapp (iPhone 6,3" → APP_IPHONE_61, iPad 13" → APP_IPAD_PRO_3GEN_129)
 //   node tools/asc-app.mjs granskning  App Review: kontakt (kopieras från Pixelcity) + Notes
 //   node tools/asc-app.mjs pris        gratis, alla länder
@@ -152,7 +152,7 @@ async function info() {
 async function version() {
   const app = await appen(), v = await versionAv(app);
   await call('PATCH', `/v1/appStoreVersions/${v.id}`, { data: { type: 'appStoreVersions', id: v.id, attributes: { copyright: TEXT.copyright, releaseType: 'AFTER_APPROVAL' } } });
-  console.log(`✓ ${v.attributes.versionString}: copyright, manuell release`);
+  console.log(`✓ ${v.attributes.versionString}: copyright, release efter godkännande`);
   const lok = await alla(`/v1/appStoreVersions/${v.id}/appStoreVersionLocalizations`);
   for (const [loc, T] of Object.entries(SPRAK)) {
     const finns = lokal(lok, loc);

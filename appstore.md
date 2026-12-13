@@ -49,7 +49,7 @@ Prognosen bygger på väderprognoser för vind och temperatur, kärnkraftens pla
 Varje prognos sparas och jämförs med det riktiga priset. Appen visar hur mycket dygnets snittpris i genomsnitt har missat, från ett till tio dygn i förväg, och hur modellen blir bättre ju längre vi tränar den.
 
 LÅS UPP HELA PROGNOSEN
-Idag, imorgon och i övermorgon är alltid gratis, och de första 14 dagarna är hela prognosen gratis. Sedan låser du upp alla tio dygnen för alltid med ett engångsköp, utan abonnemang.
+Idag, imorgon och i övermorgon är alltid gratis. Prognosen längre fram, upp till tio dygn, låser du upp för alltid med ett engångsköp, utan abonnemang.
 
 Priserna är spotpris utan nätavgift och energiskatt. Appen har inga konton, ingen reklam och sparar inga uppgifter om dig.
 ```
@@ -88,7 +88,7 @@ https://8bitcat.github.io/elprisprognos/
 1. SCREEN RECORDING
 Attached (App Review Information → Attachment), the same recording as for 1.0: a physical iPhone on the latest iOS, starting with launching the app. No accounts and no user-generated content.
 WHAT CHANGED IN 1.2: the planned rewarded ad has been removed. The app contains no ads, no ad SDK and no App Tracking Transparency prompt. It sends anonymous usage statistics (random install ID, days used, named steps) to our own server stats.8bitcat.io, not linked to the user and never used for tracking (declared in App Privacy). The one-time purchases approved in 1.1 are now shown more clearly: a button and a price card directly under the chart.
-IN-APP PURCHASES (approved in 1.1): today, tomorrow and the day after are always free; the full 10-day forecast is unlocked with a one-time purchase (4, 7 or 10 days, plus upgrades). To reach them: Gear icon → "Lås upp prognosen", or the button under the chart. In a sandbox/TestFlight install the lock is switched on immediately (without the 14 free days) so that the purchases can be tested; "Återställ köp" restores earlier purchases.
+IN-APP PURCHASES (approved in 1.1): today, tomorrow and the day after are always free; the full 10-day forecast is unlocked with a one-time purchase (4, 7 or 10 days, plus upgrades). To reach them: Gear icon → "Lås upp prognosen", or the button under the chart. The lock is active from the first start, so the purchases can be tested right away; "Återställ köp" restores earlier purchases.
 
 2. PURPOSE AND AUDIENCE
 Most Swedish households pay a variable electricity price that changes every 15 minutes (Nord Pool spot price), and tomorrow's prices are only published around 13:00. Elprisprognos shows the current price in all four Swedish bidding zones (SE1–SE4), all quarter-hour prices for today and tomorrow, and our own forecast hour by hour 10 days ahead. It tells the user when it is cheapest to run the washing machine, dishwasher or charge an electric car, and how much they save compared with starting now. Every forecast is stored and compared with the actual price, and the app shows how accurate the forecast has been. Audience: Swedish households and small businesses with a variable electricity contract. The app is in Swedish.
