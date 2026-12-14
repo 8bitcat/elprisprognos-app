@@ -35,6 +35,11 @@
   </header>
 
   <main id="lista">
+    <section id="nyheter" class="nyheter">
+      <b>Nytt i Elprisprognos</b>
+      <p class="liten">Se vad tvätten, bastun eller elbilen kostar och när det är billigast. Samla tolv sparmärken och lås upp nya färgteman.</p>
+      <div class="nyheter-knappar"><button class="knapp primar" id="nyheter-visa">Visa</button><button class="knapp" id="nyheter-stang">Stäng</button></div>
+    </section>
     <section id="oversikt">
       <div class="korttopp">
         <h2 id="oversikt-rubrik">Elpriset 7 dygn framåt</h2>
@@ -87,6 +92,25 @@
       </div>
       <div id="basta-diagram" class="diagram"></div>
       <div id="basta"></div>
+    </section>
+
+    <section id="kostnad-kort">
+      <h2>Vad kostar det? <span class="nytt">Nytt</span></h2>
+      <p class="liten">Välj en maskin och se vad den kostar om du startar nu, och vid den billigaste tiden.</p>
+      <div id="maskiner" class="maskiner"></div>
+      <div id="egen-rad" class="egen-rad" hidden>
+        <span>Effekt <button class="steg" data-egen="kw:-0.5">−</button><b id="egen-kw">3</b> kW <button class="steg" data-egen="kw:0.5">+</button></span>
+        <span>Tid <button class="steg" data-egen="t:-1">−</button><b id="egen-t">2</b> h <button class="steg" data-egen="t:1">+</button></span>
+      </div>
+      <div id="kostnad"></div>
+    </section>
+
+    <section id="marken-kort">
+      <div class="korttopp"><h2>Sparmärken <span class="nytt">Nytt</span></h2><span class="liten" id="marken-antal"></span></div>
+      <p class="liten" id="marken-text"></p>
+      <div id="marken" class="marken"></div>
+      <h3>Färgtema</h3>
+      <div id="teman" class="teman"></div>
     </section>
 
     <section id="traning" hidden>
@@ -191,6 +215,8 @@
       <button id="pv-stang" class="knapp primar">Stäng</button>
     </div>
   </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
 
   <script src="stats8.js"></script>
   <script src="config.js"></script>

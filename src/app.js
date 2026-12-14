@@ -381,12 +381,12 @@
     8: 'Till exempel att ladda elbilen full över natten.',
   };
   // fönstren för vald längd och tid på dygnet: { fram, nuF, perDag (dygnets billigaste start), basta } eller { fel }
-  function bastaFonster(S) {
+  function bastaFonster(S, L = langd, pk = period) {
     const timStart = new Date(); timStart.setMinutes(0, 0, 0);
     // samma dygn som översikten (7 eller alla), så att förslaget och diagrammet stämmer med det man ser ovanför
     const { dagar } = valdaDagar(S);
     const fram = S.lista.filter((r) => Date.parse(r.slut) > timStart.getTime() && dagar.includes(r.dag));
-    const L = langd, P = PERIODER[period];
+    const P = PERIODER[pk];
     if (fram.length < L) return { fel: 'Inte tillräckligt med priser än.' };
     const alla = [];
     for (let i = 0; i + L <= fram.length; i++) {
@@ -446,6 +446,111 @@
     });
     mal.replaceChildren(svg);
   }
+
+  // ---------- Vad kostar det? (utbyggnaden 1.6, Carl 2026-12-14 «Expandera») ----------
+  // Tio vanliga maskiner och en egen: vad en körning kostar i spotpris om man startar nu, och vad den kostar vid den
+  // billigaste starten de dygn man ser (samma dygn som översikten, hela dygnet). Låsta prognosdygn räknas inte med,
+  // men kortet säger till när det finns fler dygn att se, så att köpen blir värda mer, inte mindre.
+  const MASKINER = [
+    { id: 'tvatt', ikon: '🧺', namn: 'Tvätt 60°', kwh: 1.0, t: 2 },
+    { id: 'tork', ikon: '🌀', namn: 'Torktumlare', kwh: 2.0, t: 2 },
+    { id: 'disk', ikon: '🍽️', namn: 'Diskmaskin', kwh: 1.0, t: 2 },
+    { id: 'ugn', ikon: '🍞', namn: 'Ugn, en timme', kwh: 1.2, t: 1 },
+    { id: 'bastu', ikon: '🧖', namn: 'Bastu', kwh: 9, t: 2 },
+    { id: 'varmvatten', ikon: '🚿', namn: 'Varmvattenberedare', kwh: 6, t: 2 },
+    { id: 'elbil', ikon: '🚗', namn: 'Elbil, 20 mil', kwh: 36, t: 4 },
+    { id: 'hybrid', ikon: '🔌', namn: 'Laddhybrid, full', kwh: 10, t: 3 },
+    { id: 'elcykel', ikon: '🚲', namn: 'Elcykel, full', kwh: 0.5, t: 3 },
+    { id: 'batteri', ikon: '🔋', namn: 'Hemmabatteri 10 kWh', kwh: 10, t: 3 },
+  ];
+  let maskin = las('maskin', null);
+  let egen = las('egen', { kw: 3, t: 2 });
+  const kr = (v) => (v >= 10 ? Math.round(v).toString() : v.toFixed(2).replace('.', ',')) + ' kr';
+  const maskinFor = (id) => (id === 'egen' ? { id: 'egen', ikon: '⚙️', namn: 'Egen maskin', kwh: egen.kw * egen.t, t: egen.t } : MASKINER.find((m) => m.id === id));
+  function ritaKostnad(S) {
+    const val = $('#maskiner');
+    val.innerHTML = [...MASKINER, { id: 'egen', ikon: '⚙️', namn: 'Egen' }].map((m) => `<button class="maskin${m.id === maskin ? ' vald' : ''}" data-m="${m.id}"><span>${m.ikon}</span>${esc(m.namn)}</button>`).join('');
+    const ut = $('#kostnad'), M = maskin && maskinFor(maskin);
+    $('#egen-rad').hidden = maskin !== 'egen';
+    $('#egen-kw').textContent = String(egen.kw).replace('.', ',');
+    $('#egen-t').textContent = egen.t;
+    if (!M) { ut.innerHTML = '<p class="liten">Välj en maskin ovan.</p>'; return; }
+    const B = bastaFonster(S, M.t, 'alla');
+    if (B.fel) { ut.innerHTML = `<p class="liten">${B.fel}</p>`; return; }
+    const kost = (f) => (ore(f.pris) * M.kwh) / 100;
+    const nu = kost(B.nuF), bast = kost(B.basta), spar = nu - bast;
+    const nar = `${dagOrd(B.basta.start.dag)} kl ${hh(B.basta.start.tim)}–${hh((B.basta.slut.tim + 1) % 24)}`;
+    const mer = S.lasta?.length && lasPa() ? `<button class="lank" data-kop="1">🔒 ${S.lasta.length} dygn till kan vara billigare – lås upp prognosen</button>` : '';
+    ut.innerHTML = `<div class="kostnad-rad"><div><small>Starta nu</small><b>${kr(nu)}</b></div><div class="bast"><small>Billigast: ${nar}</small><b>${kr(bast)}</b></div></div>`
+      + `<p class="liten">${M.ikon} ${esc(M.namn)}: ${String(+M.kwh.toFixed(1)).replace('.', ',')} kWh på ${M.t} ${M.t === 1 ? 'timme' : 'timmar'}, spotpris i ${zon} ${moms ? 'inkl.' : 'exkl.'} moms, utan nätavgift och energiskatt.`
+      + (spar >= 0.01 ? ` Du sparar <b>${kr(spar)}</b> per gång${B.basta.riktigt ? '' : ' enligt prognosen'}, ungefär <b>${kr(spar * 52)}</b> om året med en körning i veckan.` : ' Just nu är det lika billigt att starta direkt.')
+      + `</p>${mer}`;
+    if (spar >= 5) marke('sparsam');
+  }
+
+  // ---------- sparmärken och färgteman (utbyggnaden 1.6) ----------
+  // Tolv märken för sådant som gör att man sparar pengar med appen. Varje tredje märke låser upp ett färgtema;
+  // alla tolv ger Guld. Allt sparas bara i telefonen.
+  const MARKEN = [
+    { id: 'forsta', ikon: '🧮', namn: 'Första kalkylen', hur: 'Räkna ut vad en maskin kostar' },
+    { id: 'alla', ikon: '🏠', namn: 'Hela huset', hur: 'Räkna på alla tio maskinerna' },
+    { id: 'egen', ikon: '⚙️', namn: 'Egen maskin', hur: 'Räkna på en egen maskin' },
+    { id: 'sparsam', ikon: '💰', namn: 'Sparsam', hur: 'Hitta en start som sparar minst 5 kr' },
+    { id: 'natt', ikon: '🌙', namn: 'Nattuggla', hur: 'Leta bästa tid på natten' },
+    { id: 'atta', ikon: '⏳', namn: 'Långkörare', hur: 'Leta bästa tid för 8 timmar' },
+    { id: 'prognos', ikon: '🔭', namn: 'Framsynt', hur: 'Öppna ett dygn längre fram än imorgon' },
+    { id: 'laget', ikon: '🌬️', namn: 'Vad händer?', hur: 'Se vad som påverkar elpriset nu' },
+    { id: 'zoner', ikon: '🗺️', namn: 'Hela Sverige', hur: 'Titta på alla fyra elområdena' },
+    { id: 'notis', ikon: '🔔', namn: 'Påmind', hur: 'Slå på en notis' },
+    { id: 'vecka', ikon: '📅', namn: 'En vecka', hur: 'Öppna appen sju olika dagar' },
+    { id: 'manad', ikon: '🏆', namn: 'Elprisproffs', hur: 'Öppna appen 30 olika dagar' },
+  ];
+  const TEMAN = [
+    { id: 'bla', namn: 'Blå', farg: '#3b82f6', kravs: 0 },
+    { id: 'nordljus', namn: 'Nordljus', farg: '#0d9488', kravs: 3 },
+    { id: 'skymning', namn: 'Skymning', farg: '#ea580c', kravs: 6 },
+    { id: 'lavendel', namn: 'Lavendel', farg: '#7c3aed', kravs: 9 },
+    { id: 'guld', namn: 'Guld', farg: '#b7791f', kravs: 12 },
+  ];
+  const tagna = las('marken', {}) || {};
+  const antalMarken = () => MARKEN.filter((m) => tagna[m.id]).length;
+  let tema = las('tema', 'bla');
+  function sattTema() {
+    const T = TEMAN.find((t) => t.id === tema && antalMarken() >= t.kravs);
+    if (T && T.id !== 'bla') document.documentElement.style.setProperty('--bla', T.farg);
+    else document.documentElement.style.removeProperty('--bla');
+  }
+  let toastTimer = null;
+  function toast(t) {
+    const e = $('#toast'); e.textContent = t; e.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { e.hidden = true; }, 3500);
+  }
+  function marke(id) {
+    if (tagna[id] || !MARKEN.some((m) => m.id === id)) return;
+    tagna[id] = new Date().toISOString().slice(0, 10); spara('marken', tagna);
+    const m = MARKEN.find((x) => x.id === id), n = antalMarken(), T = TEMAN.find((t) => t.kravs === n);
+    S8('marke_' + id);
+    toast(`${m.ikon} Nytt sparmärke: ${m.namn}${T ? ` – färgtemat ${T.namn} är upplåst` : ''}`);
+    ritaMarken();
+  }
+  function ritaMarken() {
+    const n = antalMarken();
+    $('#marken-antal').textContent = `${n} av ${MARKEN.length}`;
+    $('#marken').innerHTML = MARKEN.map((m) => `<div class="marke${tagna[m.id] ? ' tagen' : ''}"><span>${tagna[m.id] ? m.ikon : '🔒'}</span><b>${esc(m.namn)}</b><small>${esc(m.hur)}</small></div>`).join('');
+    $('#teman').innerHTML = TEMAN.map((t) => {
+      const oppet = n >= t.kravs;
+      return `<button class="tema${t.id === tema ? ' vald' : ''}" data-tema="${t.id}" ${oppet ? '' : 'disabled'}><i style="background:${t.farg}"></i>${esc(t.namn)}<small>${oppet ? (t.id === tema ? 'Valt' : 'Välj') : `${t.kravs} märken`}</small></button>`;
+    }).join('');
+    $('#marken-text').textContent = n === MARKEN.length ? 'Alla tolv märken! Guldtemat är ditt.' : `Varje tredje märke låser upp ett nytt färgtema. ${MARKEN.length - n} kvar till Guld.`;
+  }
+  // olika dagar appen öppnats (för En vecka och Elprisproffs)
+  (() => {
+    const o = las('oppnad', { n: 0, sist: '' }), d = sthlm().dag;
+    if (o.sist !== d) { o.n += 1; o.sist = d; spara('oppnad', o); }
+    setTimeout(() => { if (o.n >= 7) marke('vecka'); if (o.n >= 30) marke('manad'); }, 1500);
+  })();
+  const sedda = new Set(las('seddaZoner', []));
+  function sagZon(z) { sedda.add(z); spara('seddaZoner', [...sedda]); if (ZONER.every((x) => sedda.has(x))) marke('zoner'); }
 
   // ---------- om prognosen: säkerhet ----------
   function modellTraff() {
@@ -616,6 +721,9 @@
       if (!NOTISER.some((k) => notis[k])) return;
       const nu = Date.now(), ut = [], idag = sthlm().dag;
       const lagg = (id, title, body, at) => { if (at.getTime() > nu + 30e3) ut.push({ id, title, body, schedule: { at } }); };
+      // kom tillbaka (1.6): planeras om vid varje start, så den kommer bara om appen inte öppnats på åtta dagar –
+      // då har de vanliga notiserna tagit slut, eftersom de bara planeras en vecka framåt
+      lagg(7950, 'Vad kostar tvätten den här veckan?', 'Elprisprognos visar nu vad tvätt, bastu och elbil kostar och när det är billigast. Öppna appen så planeras veckans notiser.', klockan(plusDag(idag, 8), 18));
       // dygnets lägsta och högsta timme (klara priser)
       const klara = [...new Set(S.lista.filter((r) => r.riktigt).map((r) => r.dag))];
       klara.forEach((d, i) => {
@@ -686,6 +794,7 @@
     }
     notis[nyckel] = ruta.checked;
     spara('notis_' + nyckel, ruta.checked);
+    if (ruta.checked) marke('notis');
     planeraNotiser(serie());
   }
 
@@ -735,7 +844,7 @@
   }
   function rita() {
     const S = serie();
-    ritaVal(); ritaNu(S); ritaLaget(); ritaOversikt(S); ritaDagar(S); ritaBasta(S); ritaTraning(); ritaOm(); ritaZonSakerhet(); ritaKop();
+    ritaVal(); ritaNu(S); ritaLaget(); ritaOversikt(S); ritaDagar(S); ritaBasta(S); ritaKostnad(S); ritaMarken(); ritaTraning(); ritaOm(); ritaZonSakerhet(); ritaKop();
     planeraNotiser(S);
     const u = (prognosFor() || D.senaste?.SE3)?.utfardad;
     $('#uppdaterad').textContent = (u ? `Senaste prognosen gjordes ${datum.format(middag(u.slice(0, 10))).replace(/\.$/, '')} kl ${u.slice(11, 16)}. ` : '')
@@ -957,19 +1066,49 @@
   document.querySelectorAll('#zoner [data-z]').forEach((b) => b.addEventListener('click', () => {
     zon = b.dataset.z; spara('zon', zon); trZon = null;
     oppen = null; spara('oppen', null);
-    rita();
+    rita(); sagZon(zon);
   }));
+  // Vad kostar det?, sparmärken och teman (1.6)
+  $('#maskiner').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-m]');
+    if (!b) return;
+    maskin = b.dataset.m; spara('maskin', maskin); S8('maskin_' + maskin);
+    const provade = new Set(las('provade', [])); provade.add(maskin); spara('provade', [...provade]);
+    nyttSett();
+    ritaKostnad(serie());
+    marke('forsta');
+    if (maskin === 'egen') marke('egen');
+    if (MASKINER.every((m) => provade.has(m.id))) marke('alla');
+    betygOgonblick('maskin');
+  });
+  document.querySelectorAll('[data-egen]').forEach((b) => b.addEventListener('click', () => {
+    const [k, d] = b.dataset.egen.split(':');
+    if (k === 'kw') egen.kw = Math.min(11, Math.max(0.5, Math.round((egen.kw + +d) * 2) / 2));
+    else egen.t = Math.min(8, Math.max(1, egen.t + +d));
+    spara('egen', egen); ritaKostnad(serie());
+  }));
+  $('#kostnad').addEventListener('click', (e) => { if (e.target.closest('[data-kop]')) oppnaKop(); });
+  $('#teman').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tema]');
+    if (!b || b.disabled) return;
+    tema = b.dataset.tema; spara('tema', tema); S8('tema_' + tema); sattTema(); ritaMarken();
+  });
+  // «Nytt»-märket och nyhetsrutan försvinner när man provat det nya eller stängt rutan
+  function nyttSett() { spara('nytt160', true); document.querySelectorAll('.nytt').forEach((x) => { x.hidden = true; }); $('#nyheter').hidden = true; }
+  if (las('nytt160', false)) nyttSett();
+  $('#nyheter-stang').addEventListener('click', nyttSett);
+  $('#nyheter-visa').addEventListener('click', () => { $('#kostnad-kort').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   $('#moms').addEventListener('click', () => { moms = !moms; spara('moms', moms); rita(); });
   document.querySelectorAll('#spann [data-n]').forEach((b) => b.addEventListener('click', () => {
     spann = +b.dataset.n; spara('spann', spann); ritaVal(); const S = serie(); ritaOversikt(S); ritaBasta(S);
     betygOgonblick('spann');
   }));
   document.querySelectorAll('#perioder [data-p]').forEach((b) => b.addEventListener('click', () => {
-    period = b.dataset.p; spara('period', period); ritaVal(); const S = serie(); ritaBasta(S); if (notis.maskin) planeraNotiser(S);
+    period = b.dataset.p; spara('period', period); if (period === 'natt') marke('natt'); ritaVal(); const S = serie(); ritaBasta(S); if (notis.maskin) planeraNotiser(S);
     betygOgonblick('period');
   }));
   document.querySelectorAll('#langder [data-t]').forEach((b) => b.addEventListener('click', () => {
-    langd = +b.dataset.t; spara('langd', langd); ritaVal(); const S = serie(); ritaBasta(S); if (notis.maskin) planeraNotiser(S);
+    langd = +b.dataset.t; spara('langd', langd); if (langd === 8) marke('atta'); ritaVal(); const S = serie(); ritaBasta(S); if (notis.maskin) planeraNotiser(S);
     betygOgonblick('langd');
   }));
   $('#dagar').addEventListener('click', (e) => {
@@ -979,6 +1118,7 @@
     oppen = oppen === d ? null : d; spara('oppen', oppen);
     const S = serie(); ritaDagar(S); ritaOversikt(S);
     if (oppen) betygOgonblick('dygn');
+    if (oppen && dagarFram(oppen) >= 2) marke('prognos');
   });
   const ark = $('#ark');
   $('#installningar').addEventListener('click', () => { ark.hidden = false; });
@@ -1005,7 +1145,7 @@
   document.querySelectorAll('#tr-enhet [data-e]').forEach((b) => b.addEventListener('click', () => { trEnhet = b.dataset.e; spara('trEnhet', trEnhet); ritaTraning(); }));
   const pv = $('#paverkan-ark');
   const oppnaPv = () => { if (!D.paverkan) return; ritaPaverkan(); pv.hidden = false; pv.querySelector('.ark-inner').scrollTop = 0; };
-  $('#laget').addEventListener('click', () => { S8('laget_oppnat'); oppnaPv(); });
+  $('#laget').addEventListener('click', () => { S8('laget_oppnat'); oppnaPv(); marke('laget'); });
   $('#laget-varning').addEventListener('click', oppnaPv);
   const stangPv = () => { pv.hidden = true; };
   $('#pv-stang').addEventListener('click', stangPv);
@@ -1066,7 +1206,9 @@
   window.addEventListener('resize', satt);
   satt();
 
+  sattTema();
   rita();
+  sagZon(zon);
   satt();
   planeraAnnonsSlut();
   try { UPD?.notifyAppReady(); } catch { /* ok */ }   // paketet startade – annars rullar pluginet tillbaka

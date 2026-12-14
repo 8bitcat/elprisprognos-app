@@ -229,3 +229,40 @@ footer { padding: 4px 4px 0; }
   border: 1px solid rgba(255,255,255,.08); border-radius: 12px; color: inherit; font: inherit; font-size: 11px; line-height: 1.25; cursor: pointer; }
 .flerspel .fs img { width: 56px; height: 56px; border-radius: 13px; }
 .flerspel .fs span { text-align: center; opacity: .85; }
+
+/* utbyggnaden 1.6: Vad kostar det?, sparmärken, färgteman, nyhetsrutan */
+section { scroll-margin-top: calc(var(--topp) + 8px); }
+.nytt { display: inline-block; font-size: 10.5px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; color: #fff; background: var(--rod); border-radius: 6px; padding: 1px 6px; vertical-align: 2px; margin-left: 4px; }
+.nytt[hidden], .nyheter[hidden] { display: none; }
+.nyheter { border-color: var(--bla); background: linear-gradient(135deg, rgba(96, 165, 250, .14), var(--kort)); }
+.nyheter p { margin: 4px 0 0; }
+.nyheter-knappar { display: flex; gap: 8px; }
+.nyheter-knappar .knapp { margin-top: 10px; padding: 9px; }
+.maskiner { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; }
+.maskin { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 2px; border: 1px solid var(--linje); border-radius: 12px; background: transparent; font-size: 11px; line-height: 1.2; color: var(--svag); text-align: center; }
+.maskin span { font-size: 22px; }
+.maskin.vald { border-color: var(--bla); background: rgba(96, 165, 250, .14); color: var(--text); font-weight: 600; }
+.egen-rad { display: flex; justify-content: space-around; gap: 10px; margin: 4px 0 8px; font-size: 13px; color: var(--svag); }
+.egen-rad[hidden] { display: none; }
+.egen-rad b { color: var(--text); display: inline-block; min-width: 26px; text-align: center; font-variant-numeric: tabular-nums; }
+.steg { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--linje); background: transparent; font-size: 17px; line-height: 1; }
+.kostnad-rad { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0; }
+.kostnad-rad > div { border-radius: 12px; padding: 10px; background: rgba(239, 68, 68, .08); }
+.kostnad-rad > div.bast { background: rgba(34, 197, 94, .12); }
+.kostnad-rad small { display: block; font-size: 11.5px; color: var(--svag); }
+.kostnad-rad b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.kostnad-rad .bast b { color: var(--gron); }
+.marken { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
+.marke { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: 8px 4px; border-radius: 12px; border: 1px dashed var(--linje); opacity: .55; }
+.marke span { font-size: 22px; }
+.marke b { font-size: 12px; }
+.marke small { font-size: 10.5px; color: var(--svag); line-height: 1.25; }
+.marke.tagen { opacity: 1; border-style: solid; border-color: var(--bla); background: rgba(96, 165, 250, .08); }
+.teman { display: flex; gap: 6px; flex-wrap: wrap; }
+.tema { flex: 1 1 0; min-width: 58px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 2px; border-radius: 12px; border: 1px solid var(--linje); background: transparent; font-size: 12px; }
+.tema i { width: 22px; height: 22px; border-radius: 50%; }
+.tema small { font-size: 10px; color: var(--svag); }
+.tema.vald { border-color: var(--bla); border-width: 2px; }
+.tema:disabled { opacity: .45; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--sab) + 18px); z-index: 20; max-width: 92vw; background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 99px; font-size: 13.5px; font-weight: 600; box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
+.toast[hidden] { display: none; }
