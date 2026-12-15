@@ -723,7 +723,7 @@
       const lagg = (id, title, body, at) => { if (at.getTime() > nu + 30e3) ut.push({ id, title, body, schedule: { at } }); };
       // kom tillbaka (1.6): planeras om vid varje start, så den kommer bara om appen inte öppnats på åtta dagar –
       // då har de vanliga notiserna tagit slut, eftersom de bara planeras en vecka framåt
-      lagg(7950, 'Vad kostar tvätten den här veckan?', 'Elprisprognos visar nu vad tvätt, bastu och elbil kostar och när det är billigast. Öppna appen så planeras veckans notiser.', klockan(plusDag(idag, 8), 18));
+      if (!pushAktiv()) lagg(7950, 'Vad kostar tvätten den här veckan?', 'Elprisprognos visar nu vad tvätt, bastu och elbil kostar och när det är billigast. Öppna appen så planeras veckans notiser.', klockan(plusDag(idag, 8), 18));
       // dygnets lägsta och högsta timme (klara priser)
       const klara = [...new Set(S.lista.filter((r) => r.riktigt).map((r) => r.dag))];
       klara.forEach((d, i) => {
@@ -745,7 +745,7 @@
         if (notis.dyr && x.s > ref * 1.3) lagg(7200 + x.k, `Dyr el på väg: ${namn}`, `Vår prognos för ${zon}: snitt ${ore(x.s)} öre/kWh på ${namn}, mot ${ore(ref)} öre i snitt de närmaste dygnen.${orsak ? ` ${orsak}.` : ''}`, nar);
       }
       // morgondagens priser klara: kl 13.30 varje dag, med vad prognosen sa för dygnet efter
-      if (notis.morgon) {
+      if (notis.morgon && !pushAktiv()) {   // med servernotiser kommer den från servern, med de riktiga priserna
         for (let i = 0; i < 7; i++) {
           const d = plusDag(idag, i), dEfter = plusDag(d, 1);
           if (i === 0 && D.priser?.[zon]?.[dEfter]?.length) continue;   // redan klara idag
@@ -796,6 +796,42 @@
     spara('notis_' + nyckel, ruta.checked);
     if (ruta.checked) marke('notis');
     planeraNotiser(serie());
+    pushSynk();
+  }
+
+  // ---------- servernotiser (grundregel 5 + bonus 15, 1.3) ----------
+  // Telefonens pushkod skickas till elprisprognos.8bitcat.io (app/server/) när någon notis är på. Servern skickar
+  // «Morgondagens elpriser» med de riktiga priserna när de är klara (ca 13–14) och «Vi saknar dig» efter 3, 7 och 14
+  // dagar utan appen. När servern har koden planeras inte de lokala morgon- och kom-tillbaka-notiserna (inga dubbletter).
+  // Lovet ges via notisrutorna: LocalNotifications frågar om samma iOS-lov som push behöver.
+  const PUSH = 'https://elprisprognos.8bitcat.io';
+  const PN = () => plug('PushNotifications');
+  let pushKod = las('pushKod', null), pushLyssnar = false;
+  const pushAktiv = () => !!(PN() && pushKod && las('pushOk', false));
+  async function pushSkicka() {
+    if (!pushKod || !PN()) return;
+    const pa = NOTISER.some((k) => notis[k]);
+    try {
+      const r = await fetch(PUSH + '/token', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ token: pushKod, zon, moms, morgon: !!notis.morgon, tz: new Date().getTimezoneOffset(), on: pa }) });
+      const ok = r.ok && pa;
+      if (ok !== las('pushOk', false)) { spara('pushOk', ok); planeraNotiser(serie()); }
+    } catch { /* utan nät: nästa start */ }
+  }
+  async function pushSynk() {
+    const P = PN();
+    if (!P) return;
+    if (!NOTISER.some((k) => notis[k])) { await pushSkicka(); return; }
+    try {
+      if ((await P.checkPermissions())?.receive !== 'granted') return;
+      if (!pushLyssnar) {
+        pushLyssnar = true;
+        await P.addListener('registration', (t) => { if (t?.value) { pushKod = t.value; spara('pushKod', pushKod); pushSkicka(); } });
+        await P.addListener('registrationError', (e) => console.warn('push:', e?.error || e));
+        await P.addListener('pushNotificationActionPerformed', () => S8('notis_oppnad'));
+      }
+      await P.register();
+    } catch (e) { console.warn('push:', e?.message || e); }
   }
 
   // ---------- alla elområden: träffsäkerhet nu och över tid (api/v1/sakerhet.json) ----------
@@ -1067,7 +1103,7 @@
   document.querySelectorAll('#zoner [data-z]').forEach((b) => b.addEventListener('click', () => {
     zon = b.dataset.z; spara('zon', zon); trZon = null;
     oppen = null; spara('oppen', null);
-    rita(); sagZon(zon);
+    rita(); sagZon(zon); pushSkicka();
   }));
   // Vad kostar det?, sparmärken och teman (1.6)
   $('#maskiner').addEventListener('click', (e) => {
@@ -1099,7 +1135,7 @@
   if (las('nytt160', false)) nyttSett();
   $('#nyheter-stang').addEventListener('click', nyttSett);
   $('#nyheter-visa').addEventListener('click', () => { $('#kostnad-kort').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-  $('#moms').addEventListener('click', () => { moms = !moms; spara('moms', moms); rita(); });
+  $('#moms').addEventListener('click', () => { moms = !moms; spara('moms', moms); rita(); pushSkicka(); });
   document.querySelectorAll('#spann [data-n]').forEach((b) => b.addEventListener('click', () => {
     spann = +b.dataset.n; spara('spann', spann); ritaVal(); const S = serie(); ritaOversikt(S); ritaBasta(S);
     betygOgonblick('spann');
@@ -1325,5 +1361,6 @@
   uppdatera();
   setInterval(() => { if (!document.hidden) ritaNu(serie()); }, 30_000);
   setInterval(() => { if (!document.hidden) uppdatera(); }, 5 * 60_000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) uppdatera(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { uppdatera(); pushSkicka(); } });
+  setTimeout(pushSynk, 1500);   // servernotiserna: koden till servern (sedd = nu) om någon notis är på
 })();

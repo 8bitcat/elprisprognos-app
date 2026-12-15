@@ -25,7 +25,8 @@ mkdir -p "$UT"
 find "$UT" -mindepth 1 -maxdepth 1 ! -name .build ! -name xtool -exec rm -rf {} +
 for f in Package.swift xtool.yml Info.plist; do fyll "$MALL/$f" > "$UT/$f"; done
 grep -q '@[A-Z]*@' "$UT/Package.swift" "$UT/xtool.yml" "$UT/Info.plist" && { echo "mallen har kvar @…@"; exit 1; }
-tr -d '\r' < "$MALL/App.entitlements" > "$UT/App.entitlements"   # Elprisprognos har inga entitlements (köp kräver inga)
+# entitlements: app/ios/App/App/App.entitlements (aps-environment = production för servernotiserna, 1.3); mallens tomma som reserv
+if [ -f "$IOS/App.entitlements" ]; then tr -d '\r' < "$IOS/App.entitlements" > "$UT/App.entitlements"; else tr -d '\r' < "$MALL/App.entitlements" > "$UT/App.entitlements"; fi
 
 mkdir -p "$UT/Sources/$APPNAMN"
 # @UIApplicationMain fungerar inte i ett bibliotek (xtool länkar appen som SwiftPM-bibliotek) → @main.
@@ -37,7 +38,7 @@ cp "$MALL/XtoolPluginer.swift" "$UT/Sources/$APPNAMN/"
 tr -d '\r' < "$IOS/SceneDelegate.swift" > "$UT/Sources/$APPNAMN/SceneDelegate.swift"
 
 mkdir -p "$UT/plugins"
-for p in @capacitor-community/in-app-review @capacitor/local-notifications @capgo/capacitor-updater @capgo/native-purchases; do
+for p in @capacitor-community/in-app-review @capacitor/local-notifications @capacitor/push-notifications @capgo/capacitor-updater @capgo/native-purchases; do
   n=${p#*/}
   rsync -a --exclude android --exclude node_modules "$APP/node_modules/$p/" "$UT/plugins/$n/"
   # npm-paketen saknar ibland testmappar som deras Package.swift pekar på (capgo-updater) – SwiftPM vägrar då

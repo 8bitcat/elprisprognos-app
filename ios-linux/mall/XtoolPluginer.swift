@@ -1,6 +1,7 @@
 import Capacitor
 import InAppReviewPlugin
 import LocalNotificationsPlugin
+import PushNotificationsPlugin
 import CapacitorUpdaterPlugin
 import NativePurchasesPlugin
 
@@ -11,6 +12,7 @@ enum XtoolPluginer {
     static let klasser: [AnyClass] = [
         InAppReviewPlugin.self,
         LocalNotificationsPlugin.self,
+        PushNotificationsPlugin.self,
         CapacitorUpdaterPlugin.self,
         NativePurchasesPlugin.self,
     ]

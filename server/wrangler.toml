@@ -1,0 +1,26 @@
+# Elprisprognos – servern: tar emot telefonernas pushkoder och skickar två sorters notiser (grundregel 5 + bonus 15):
+#   • «Morgondagens elpriser är klara» med de riktiga priserna, när elprisetjustnu.se har dem (ca 13–14)
+#   • «Vi saknar dig» efter 3, 7 och 14 dagar utan att appen öppnats, med morgondagens pris, sedan tyst
+# Gratisnivån: Worker + en SQLite-Durable Object + ett larm varje kvart (ingen cron – kontots fem är slut).
+# Driftsätt: bash tools/server-deploy.sh  (första gången med --secrets). Kontraktet står överst i src/index.js.
+name = "elprisprognos"
+main = "src/index.js"
+compatibility_date = "2026-09-01"
+workers_dev = true
+routes = [{ pattern = "elprisprognos.8bitcat.io", custom_domain = true }]
+
+[vars]
+TEAM_ID = "GYTVJ3CTBJ"
+TOPIC = "io.eightbitcat.elprisprognos"
+APNS_KEY_ID = "LSUKCX663J"
+
+[triggers]
+crons = []
+
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]
