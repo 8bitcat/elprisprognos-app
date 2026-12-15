@@ -62,8 +62,10 @@ spotpris,timpris,prognos,elpriset,strömpris,värmepump,elbil,tvättmaskin,strö
 **What's New** (Nyheter, högst 4 000, utan emojier)
 ```
 Nytt i den här versionen:
-- Tydligare hur du låser upp hela prognosen, tio dygn framåt: priserna syns direkt under diagrammet. Idag, imorgon och i övermorgon är som förut alltid gratis.
-- Appen har ingen reklam och samlar inga uppgifter som kan kopplas till dig.
+- Julens elpris 20 december till 6 januari: ett uppdrag varje dag, en lucka i kalendern och dagens julgåva, hela prognosen tio dygn framåt till midnatt. Tre luckor låser upp julfärgen.
+- Morgondagens elpriser som notis: när priserna är klara får du dygnets billigaste och dyraste timme direkt i notisen.
+- En kort guide första gången som visar elområdet, dygnen och Bästa tid att köra. Den finns kvar under kugghjulet.
+- Tipsa en vän om appen, och fler spel från 8bitcat under kugghjulet.
 - Mindre förbättringar.
 Gillar du appen? Ett betyg i App Store hjälper fler att hitta prognosen.
 ```
@@ -86,34 +88,29 @@ https://8bitcat.github.io/elprisprognos/
 **Notes** (till App Review, högst 4 000)
 ```
 1. SCREEN RECORDING
-Attached (App Review Information → Attachment), the same recording as for 1.0: a physical iPhone on the latest iOS, starting with launching the app. No accounts and no user-generated content.
-WHAT CHANGED IN 1.2: the planned rewarded ad has been removed. The app contains no ads, no ad SDK and no App Tracking Transparency prompt. It sends anonymous usage statistics (random install ID, days used, named steps) to our own server stats.8bitcat.io, not linked to the user and never used for tracking (declared in App Privacy). The one-time purchases approved in 1.1 are now shown more clearly: a button and a price card directly under the chart.
-IN-APP PURCHASES (approved in 1.1): today, tomorrow and the day after are always free; the full 10-day forecast is unlocked with a one-time purchase (4, 7 or 10 days, plus upgrades). To reach them: Gear icon → "Lås upp prognosen", or the button under the chart. The lock is active from the first start, so the purchases can be tested right away; "Återställ köp" restores earlier purchases.
+Attached (App Review Information → Attachment): a physical iPhone on the latest iOS, starting with launching the app. No accounts and no user-generated content.
+
+WHAT CHANGED IN 1.3:
+- Push notifications from our own server elprisprognos.8bitcat.io (APNs). Registered only when the user switches on a notification under the gear icon (iOS asks then, never at launch). The server stores only the push token, zone, VAT setting and when the app was last opened, and sends tomorrow's actual prices when published (about 13:00) and at most three reminders after 3, 7 and 14 days without opening the app. Declared in App Privacy (Device ID, App Functionality, not linked) and the privacy policy.
+- A 5-step first-launch guide (can be skipped; gear icon → "Visa guiden igen").
+- Event "Julens elpris" 20 Dec - 6 Jan (also an In-App Event): a daily task in the app opens a calendar door and unlocks the full forecast until midnight for free. The deep link elprisprognos://jul opens the app; the event card is at the top during the event dates.
+- "Tipsa en vän om appen" shares the App Store link; "Fler spel från 8bitcat" lists our other apps (plain App Store links, no rewards).
+No ads, no ad SDK, no tracking. Anonymous usage statistics go to our own server stats.8bitcat.io (not linked, declared in App Privacy).
+
+IN-APP PURCHASES (approved in 1.1): today, tomorrow and the day after are always free; the full 10-day forecast is a one-time purchase (4, 7 or 10 days, plus upgrades). Gear icon → "Lås upp prognosen", or the button under the chart. "Återställ köp" restores purchases.
 
 2. PURPOSE AND AUDIENCE
-Most Swedish households pay a variable electricity price that changes every 15 minutes (Nord Pool spot price), and tomorrow's prices are only published around 13:00. Elprisprognos shows the current price in all four Swedish bidding zones (SE1–SE4), all quarter-hour prices for today and tomorrow, and our own forecast hour by hour 10 days ahead. It tells the user when it is cheapest to run the washing machine, dishwasher or charge an electric car, and how much they save compared with starting now. Every forecast is stored and compared with the actual price, and the app shows how accurate the forecast has been. Audience: Swedish households and small businesses with a variable electricity contract. The app is in Swedish.
+Swedish households with a variable electricity price (Nord Pool spot, changes every 15 minutes; tomorrow's prices come around 13:00). The app shows the current price in SE1–SE4, today's and tomorrow's prices and our own forecast 10 days ahead, when it is cheapest to run appliances or charge a car, and how accurate the forecast has been. In Swedish.
 
 3. HOW TO USE IT
-No login, setup or sample files are needed.
-- Top bar: zone (SE1–SE4), incl./excl. VAT, the current price, and "Läget" (factors driving the price; tap for details).
-- "Elpriset 7 dygn framåt": solid bars = actual Nord Pool prices, lighter bars = our forecast.
-- "Dag för dag": daily average per day; tap a day for its hourly chart.
-- "Bästa tid att köra": pick how long the appliance runs (1–8 hours) to get the cheapest start time ("Idag", "Imorgon", "Om 2 dagar" …).
-- "Så träffsäker är prognosen": the average error per zone and horizon.
-- "Om vår prognos": how the forecast is made and its error per zone.
-- Gear icon: optional local notifications (permission is asked only when one is switched on), "Lås upp prognosen", privacy policy.
-Forecasts cover all four zones (SE1, SE2 and SE4 are derived from the SE3 forecast). The app needs internet to fetch prices; the latest data is cached so it also opens offline.
+No login or setup. Top bar: zone, incl./excl. VAT, current price, "Läget" (price drivers). "Elpriset 7 dygn framåt": actual prices and forecast. "Dag för dag": tap a day for hours. "Bästa tid att köra": cheapest start for 1–8 hours. "Vad kostar det?": cost per appliance. Gear icon: notifications, purchases, share, guide, privacy policy. Works offline with cached data.
 
 4. EXTERNAL SERVICES
-- elprisetjustnu.se: free public API with actual Nord Pool day-ahead prices for SE1–SE4.
-- GitHub Pages (8bitcat.github.io/elprisprognos): hosts our forecast and accuracy data (JSON), the privacy policy and the support page. The forecast is computed by us once a day from public data (Open-Meteo/ECMWF weather forecasts, ENTSO-E, Nord Pool UMM, NVE reservoir levels).
-- GitHub Releases: content updates of the app's bundled HTML/JS/CSS (same features and purpose, guideline 3.3.1(B)); the app never executes code outside its web view.
-- Apple StoreKit: the one-time purchases. No ads.
-- stats.8bitcat.io: our own anonymous usage statistics (see above). No third-party analytics, authentication or AI services are used.
+elprisetjustnu.se (public Nord Pool prices); GitHub Pages 8bitcat.github.io/elprisprognos (our forecast data, privacy and support pages; forecast computed by us from public weather, ENTSO-E, Nord Pool UMM and NVE data); GitHub Releases (content updates of the bundled HTML/JS/CSS, same features and purpose, 3.3.1(B)); Apple StoreKit; our own servers stats.8bitcat.io (statistics), elprisprognos.8bitcat.io (push) and appar.8bitcat.io (list of our apps from the public App Store). No third-party analytics, login or AI services.
 
 5. REGIONAL DIFFERENCES
-The app is only distributed in Sweden. It shows actual prices and forecasts for all four Swedish bidding zones (SE1–SE4). It works the same everywhere.
+Only distributed in Sweden; covers all four Swedish bidding zones.
 
 6. REGULATED INDUSTRY / THIRD-PARTY MATERIAL
-Not applicable. The app is informational: it does not sell electricity, give financial advice or let users trade. Spot prices are public Nord Pool data; the forecast and graphics are our own work.
+Not applicable. Informational only: no electricity sales, financial advice or trading. Spot prices are public Nord Pool data; forecast and graphics are our own.
 ```
