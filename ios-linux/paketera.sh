@@ -77,8 +77,10 @@ ent.update({
     'get-task-allow': False,
     'beta-reports-active': True,
 })
-for k in ent:
-    if k not in pe: print('VARNING: profilen tillåter inte', k)
+saknas = [k for k in ent if k not in pe]
+if saknas:  # ITMS-90163 (School Tycoon 13 dec): stoppa här i stället för att Apple avvisar bygget
+    sys.exit('STOPP: profilen tillåter inte ' + ', '.join(saknas) + ' – slå på kapabiliteten på app-id:t och skapa om profilen '
+             '(aps-environment = PUSH_NOTIFICATIONS), eller ta bort nyckeln ur App.entitlements. Se APPLE-FEL.md.')
 plistlib.dump(ent, open(sys.argv[3], 'wb'), fmt=plistlib.FMT_XML)
 print('entitlements:', sorted(ent), 'team', team, 'profil', prof['Name'])
 PY
