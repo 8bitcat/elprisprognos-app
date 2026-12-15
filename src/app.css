@@ -280,3 +280,13 @@ section { scroll-margin-top: calc(var(--topp) + 8px); }
 .guide .g-knappar { display: flex; gap: 8px; justify-content: flex-end; }
 .guide .g-knappar .knapp { width: auto; margin: 0; padding: 8px 14px; }
 @media (prefers-reduced-motion: reduce) { .guide .g-ring.g-puls { animation: none; } }
+
+/* Julens elpris (In-App Event 20 dec–6 jan) */
+.jul-kort { background: linear-gradient(160deg, rgba(200, 30, 58, .22), rgba(22, 101, 52, .18)) var(--kort); border-color: rgba(200, 30, 58, .45); }
+.jul-luckor { display: grid; grid-template-columns: repeat(9, 1fr); gap: 5px; margin: 10px 0 4px; }
+.jul-luckor .lucka { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border-radius: 7px; font-size: 12px; font-weight: 700;
+  background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .1); color: var(--svag); }
+.jul-luckor .lucka.oppen { background: rgba(234, 179, 8, .18); border-color: rgba(234, 179, 8, .5); font-size: 14px; }
+.jul-luckor .lucka.idag { border: 2px solid #c81e3a; color: var(--text); }
+.jul-puls { animation: jul-puls 1.2s ease-in-out 3; border-radius: 12px; }
+@keyframes jul-puls { 50% { box-shadow: 0 0 0 4px rgba(200, 30, 58, .55), 0 0 22px rgba(200, 30, 58, .5); } }

@@ -511,12 +511,14 @@
     { id: 'skymning', namn: 'Skymning', farg: '#ea580c', kravs: 6 },
     { id: 'lavendel', namn: 'Lavendel', farg: '#7c3aed', kravs: 9 },
     { id: 'guld', namn: 'Guld', farg: '#b7791f', kravs: 12 },
+    { id: 'jul', namn: 'Jul', farg: '#c81e3a', kravs: 0, jul: 3 },   // Julens elpris: tre öppnade luckor
   ];
+  const temaOppet = (t) => (t.jul ? julAntal() >= t.jul : antalMarken() >= t.kravs);
   const tagna = las('marken', {}) || {};
   const antalMarken = () => MARKEN.filter((m) => tagna[m.id]).length;
   let tema = las('tema', 'bla');
   function sattTema() {
-    const T = TEMAN.find((t) => t.id === tema && antalMarken() >= t.kravs);
+    const T = TEMAN.find((t) => t.id === tema && temaOppet(t));
     if (T && T.id !== 'bla') document.documentElement.style.setProperty('--bla', T.farg);
     else document.documentElement.style.removeProperty('--bla');
   }
@@ -538,8 +540,9 @@
     $('#marken-antal').textContent = `${n} av ${MARKEN.length}`;
     $('#marken').innerHTML = MARKEN.map((m) => `<div class="marke${tagna[m.id] ? ' tagen' : ''}"><span>${tagna[m.id] ? m.ikon : '🔒'}</span><b>${esc(m.namn)}</b><small>${esc(m.hur)}</small></div>`).join('');
     $('#teman').innerHTML = TEMAN.map((t) => {
-      const oppet = n >= t.kravs;
-      return `<button class="tema${t.id === tema ? ' vald' : ''}" data-tema="${t.id}" ${oppet ? '' : 'disabled'}><i style="background:${t.farg}"></i>${esc(t.namn)}<small>${oppet ? (t.id === tema ? 'Valt' : 'Välj') : `${t.kravs} märken`}</small></button>`;
+      const oppet = temaOppet(t);
+      if (t.jul && !oppet && !julPagar()) return '';
+      return `<button class="tema${t.id === tema ? ' vald' : ''}" data-tema="${t.id}" ${oppet ? '' : 'disabled'}><i style="background:${t.farg}"></i>${esc(t.namn)}<small>${oppet ? (t.id === tema ? 'Valt' : 'Välj') : t.jul ? `${t.jul} julluckor` : `${t.kravs} märken`}</small></button>`;
     }).join('');
     $('#marken-text').textContent = n === MARKEN.length ? 'Alla tolv märken! Guldtemat är ditt.' : `Varje tredje märke låser upp ett nytt färgtema. ${MARKEN.length - n} kvar till Guld.`;
   }
@@ -880,7 +883,7 @@
   }
   function rita() {
     const S = serie();
-    ritaVal(); ritaNu(S); ritaLaget(); ritaOversikt(S); ritaDagar(S); ritaBasta(S); ritaKostnad(S); ritaMarken(); ritaTraning(); ritaOm(); ritaZonSakerhet(); ritaKop();
+    ritaVal(); ritaNu(S); ritaLaget(); ritaOversikt(S); ritaDagar(S); ritaBasta(S); ritaKostnad(S); ritaMarken(); ritaTraning(); ritaOm(); ritaZonSakerhet(); ritaKop(); ritaJul();
     planeraNotiser(S);
     const u = (prognosFor() || D.senaste?.SE3)?.utfardad;
     $('#uppdaterad').textContent = (u ? `Senaste prognosen gjordes ${datum.format(middag(u.slice(0, 10))).replace(/\.$/, '')} kl ${u.slice(11, 16)}. ` : '')
@@ -971,12 +974,13 @@
   }
   // hur många dygn framåt prognosen visas (Infinity = allt)
   function synligaDygn() {
-    if (!lasPa() || niva() >= 10 || provKvar() > 0 || annonsAktiv()) return Infinity;
+    if (!lasPa() || niva() >= 10 || provKvar() > 0 || annonsAktiv() || julGavaAktiv()) return Infinity;
     return Math.max(niva(), kopInst().gratisDygn);
   }
   function kopRad(S) {
     if (!lasPa() || niva() >= 10) return '';
     if (annonsAktiv() && provKvar() <= 0) return ` <span class="liten-rad">Hela prognosen är upplåst till kl ${klock(annonsTill)}.</span>`;
+    if (julGavaAktiv() && provKvar() <= 0) return ' <span class="liten-rad">🎁 Julgåvan: hela prognosen är upplåst till midnatt.</span>';
     if (S.lasta?.length) return `<button class="knapp primar las-upp" data-kop="1">🔒 ${S.lasta.length} dygn till är låsta${billigast() ? ` – lås upp från ${billigast()}` : ''}</button>`;
     const k = provKvar();
     return k > 0 ? ` <span class="liten-rad">Hela prognosen är gratis i ${k} ${k === 1 ? 'dag' : 'dagar'} till.</span>` : '';
@@ -1258,6 +1262,66 @@
       if (paket?.id) await UPD.next({ id: paket.id });
     } catch (e) { console.warn('uppdatering:', e?.message || e); }
   }
+
+  // ---------- Julens elpris: händelsen i appen + In-App Event i App Store (bonus 11, 2026-12-15) ----------
+  // 20 december–6 januari. Varje dag ett uppdrag i appens egna delar och en lucka i kalendern. Den som gör dagens
+  // uppdrag får dagens gåva: hela prognosen 10 dygn framåt till midnatt (den som redan köpt allt får bara luckan).
+  // Tre luckor låser upp färgtemat Jul. Datumen kan styras utan bygge: "handelse": {id, start, slut} i installningar.json.
+  const JUL = () => ({ id: 'jul2026', start: '2026-12-20', slut: '2027-01-06', ...(D.app?.handelse || {}) });
+  const JUL_UPPDRAG = [
+    { text: 'Öppna ett dygn under Dag för dag och se timmarna', sel: '#dagar .dag-rad', mal: '#dagar' },
+    { text: 'Välj hur länge maskinen ska gå under Bästa tid att köra', sel: '#langder .flik', mal: '#langder' },
+    { text: 'Räkna ut vad en maskin kostar under Vad kostar det?', sel: '#maskiner .maskin', mal: '#maskiner' },
+    { text: 'Tryck på Läget och se vad som påverkar elpriset just nu', sel: '#laget', mal: '#laget' },
+    { text: 'Välj en tid på dygnet under Bästa tid att köra', sel: '#perioder .flik', mal: '#perioder' },
+    { text: 'Byt elområde och jämför priset', sel: '#zoner [data-z]', mal: '#zoner' },
+  ];
+  function julPagar() { const J = JUL(), d = sthlm().dag; return d >= J.start && d <= J.slut; }
+  function julLuckor() { const l = las('julLuckor', null); return l && l.id === JUL().id ? l : { id: JUL().id, dagar: {} }; }
+  function julAntal() { return Object.keys(julLuckor().dagar).length; }
+  function julGavaAktiv() { return Date.now() < (+las('julGava', 0) || 0); }
+  const julDag = () => Math.round((Date.parse(sthlm().dag) - Date.parse(JUL().start)) / 864e5);
+  const julIdag = () => JUL_UPPDRAG[((julDag() % JUL_UPPDRAG.length) + JUL_UPPDRAG.length) % JUL_UPPDRAG.length];
+  const julKlar = () => !!julLuckor().dagar[sthlm().dag];
+  const julGavaGaller = () => lasPa() && niva() < 10;   // gåvan betyder bara något när prognosen är låst
+  function ritaJul() {
+    const kort = $('#jul-kort');
+    if (!julPagar()) { kort.hidden = true; return; }
+    const J = JUL(), L = julLuckor(), alla = Math.round((Date.parse(J.slut) - Date.parse(J.start)) / 864e5) + 1;
+    kort.hidden = false;
+    const kortDag = (d) => datum.format(middag(d)).replace(/\.$/, '');
+    $('#jul-datum').textContent = `${kortDag(J.start)} – ${kortDag(J.slut)}`;
+    $('#jul-text').innerHTML = julKlar()
+      ? (julGavaGaller() && julGavaAktiv() ? '🎁 Dagens lucka är öppnad: <b>hela prognosen är upplåst till midnatt.</b> Nytt uppdrag imorgon.' : '⭐ Dagens lucka är öppnad. Nytt uppdrag imorgon.')
+      : `<b>Dagens uppdrag:</b> ${esc(julIdag().text)}.<br>${julGavaGaller() ? 'Gör det och öppna dagens lucka: hela prognosen 10 dygn framåt gratis till midnatt.' : 'Gör det och öppna dagens lucka.'}`;
+    $('#jul-luckor').innerHTML = Array.from({ length: alla }, (_, i) => {
+      const d = plusDag(J.start, i), idag = d === sthlm().dag;
+      return `<span class="lucka${L.dagar[d] ? ' oppen' : ''}${idag ? ' idag' : ''}">${L.dagar[d] ? '⭐' : +d.slice(8)}</span>`;
+    }).join('');
+    const n = julAntal();
+    $('#jul-status').textContent = n >= 3 ? `${n} luckor öppnade. Julfärgen finns under Sparmärken.` : `${n} av 3 luckor till julfärgen.`;
+    $('#jul-knapp').hidden = julKlar();
+  }
+  function julGjort() {
+    if (!julPagar() || julKlar()) return;
+    const L = julLuckor(), idag = sthlm().dag;
+    L.dagar[idag] = true; spara('julLuckor', L);
+    S8('handelse_uppdrag');
+    const gava = julGavaGaller();
+    if (gava) { spara('julGava', klockan(plusDag(idag, 1), 0).getTime()); S8('handelse_gava'); }
+    const n = julAntal();
+    toast(gava ? '🎁 Dagens julgåva: hela prognosen är upplåst till midnatt' : `⭐ Lucka ${n} öppnad${n === 3 ? ' – julfärgen är upplåst' : ''}`);
+    setTimeout(rita, 500);
+  }
+  document.addEventListener('click', (e) => {   // dagens uppdrag klaras av när man gör det, var man än trycker ifrån
+    if (julPagar() && !julKlar() && !guideEl && e.target.closest(julIdag().sel)) setTimeout(julGjort, 600);
+  });
+  $('#jul-knapp').addEventListener('click', () => {
+    const m = document.querySelector(julIdag().mal);
+    if (!m) return;
+    if (!m.closest('#topp')) scrollTo({ top: Math.max(0, m.getBoundingClientRect().top + scrollY - toppHojd() - 90), behavior: 'smooth' });
+    m.classList.remove('jul-puls'); void m.offsetWidth; m.classList.add('jul-puls');
+  });
 
   // ---------- guiden första gången (grundregel 1 + 1c, Carl 2026-12-15) ----------
   // Pekar steget på en knapp går guiden vidare först när man trycker på just den knappen. Resten av skärmen är
