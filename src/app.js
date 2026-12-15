@@ -1126,19 +1126,42 @@
   $('#stang').addEventListener('click', stang);
   ark.addEventListener('click', (e) => { if (e.target === ark) stang(); });
   $('#integritet').addEventListener('click', () => window.open(CFG.integritet, '_blank'));
-  // «Fler appar från 8bitcat» (grundregel 9) och Betygsätt-knappen (grundregel 8: knappen länkar, frågar aldrig själv)
-  const FLERSPEL = [
-    ['6818844405', 'Pixelcity: Familj & husdjur'], ['6839119728', 'Mobilfabriken: Tycoon'], ['6840295031', 'Imperium: Lagar & Nationer'],
-    ['6843512242', 'Last Fire: Survive the Night'], ['6843474604', 'Moon Dust Inc'], ['6843678986', '2011 Jupiter Incident Lite'],
-    ['6844266864', 'Add & Conquer'], ['6845551031', 'Survive the Sea'], ['6845627013', 'Kurvkungen'],
-    ['6841989640', 'Momiji: Lär dig japanska'], ['6840662887', 'Strength Stretching'], ['6821125548', 'Pixelskolan: Matte & läxor'],
-  ];
-  $('#flerspel').innerHTML = FLERSPEL.map(([id, n]) => `<button class="fs" data-id="${id}"><img src="flerspel/${id}.jpg" alt="" loading="lazy"><span>${esc(n)}</span></button>`).join('');
+  // «Fler spel från 8bitcat» (grundregel 9): listan kommer från appar.8bitcat.io/flerspel (bara våra spel som är ute,
+  // App Store direkt). Den inbyggda listan med egna ikoner är bara reserv utan nät. Betygsätt-knappen (grundregel 8)
+  // länkar, frågar aldrig själv. Dela-knappen delar alltid appens riktiga App Store-länk.
+  const APP_ID = '6842198520';
+  const FS_LANK = (id) => `https://apps.apple.com/se/app/id${id}?pt=129555837&ct=elprisprognos-flerspel&mt=8`;
+  const FS_RESERV = [
+    ['6818844405', 'pixelcity', 'Pixelcity: Familj & husdjur'], ['6839119728', 'mobilfabriken', 'Mobilfabriken: Tycoon'],
+    ['6840295031', 'imperium', 'Imperium: Lagar & Nationer'], ['6843512242', 'eldvakt', 'Last Fire: Survive the Night'],
+    ['6843474604', 'moondust', 'Moon Dust Inc'], ['6843678986', 'jupiterincident.lite', '2011 Jupiter Incident Lite'],
+    ['6844266864', 'sifferkriget', 'Add & Conquer'], ['6845551031', 'flodstaden', 'Survive the Sea'], ['6845627013', 'kurvkungen', 'Kurvkungen'],
+  ].map(([id, b, namn]) => ({ id, bundle: `io.eightbitcat.${b}`, namn, ikon: `flerspel/${id}.jpg`, url: FS_LANK(id) }));
+  const FS_VISA = 12;
+  let fsAlla = false, fsLista = FS_RESERV;
+  const ritaFlerspel = () => {
+    const visa = fsAlla ? fsLista : fsLista.slice(0, FS_VISA);
+    $('#flerspel').innerHTML = visa.map((a, i) => `<button class="fs" data-i="${i}"><img src="${esc(a.ikon || '')}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span>${esc(a.namn)}</span></button>`).join('');
+    const k = $('#flerspel-alla');
+    k.hidden = fsAlla || fsLista.length <= FS_VISA;
+    k.textContent = `Visa alla ${fsLista.length} spel`;
+  };
+  ritaFlerspel();
+  window.flerspel8?.hamta({ app: 'elprisprognos', bundle: CFG.bundle, reserv: FS_RESERV })
+    .then((l) => { if (Array.isArray(l) && l.length) { fsLista = l; ritaFlerspel(); } })
+    .catch(() => { /* reserven står kvar */ });
+  $('#flerspel-alla').addEventListener('click', () => { fsAlla = true; ritaFlerspel(); });
   $('#flerspel').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-id]');
-    if (b) { S8('flerspel'); window.open(`https://apps.apple.com/app/id${b.dataset.id}?pt=129555837&ct=elprisprognos-flerspel&mt=8`, '_blank'); }
+    const b = e.target.closest('[data-i]');
+    const a = b && fsLista[+b.dataset.i];
+    if (a) { S8('flerspel'); window.open(a.url || FS_LANK(a.id), '_blank'); }
   });
-  $('#betygsatt').addEventListener('click', () => { S8('betygsatt'); window.open('https://apps.apple.com/app/id6842198520?action=write-review', '_blank'); });
+  $('#dela').addEventListener('click', async () => {
+    S8('dela');
+    const r = await window.flerspel8?.dela({ id: APP_ID, titel: 'Elprisprognos', text: 'Se elpriset 10 dygn framåt och när det är billigast att tvätta och ladda bilen – Elprisprognos:' });
+    if (r === 'kopierad') toast('Länken till appen är kopierad');
+  });
+  $('#betygsatt').addEventListener('click', () => { S8('betygsatt'); window.open(`https://apps.apple.com/app/id${APP_ID}?action=write-review`, '_blank'); });
   for (const k of NOTISER) { const r = $('#notis-' + k); r.checked = notis[k]; r.addEventListener('change', (e) => slaPaNotis(e.target, k)); }
   document.querySelectorAll('#tr-zon [data-z]').forEach((b) => b.addEventListener('click', () => { trZon = b.dataset.z; ritaTraning(); }));
   document.querySelectorAll('#tr-h [data-h]').forEach((b) => b.addEventListener('click', () => { trH = +b.dataset.h; spara('trH', trH); ritaTraning(); }));

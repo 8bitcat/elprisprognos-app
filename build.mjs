@@ -17,12 +17,16 @@ fs.cpSync(SRC, WWW, { recursive: true });
 fs.writeFileSync(path.join(WWW, 'config.js'), `window.ELPRIS = ${JSON.stringify(CFG, null, 2)};\n`);
 
 // appen får bara prata med prognosens API och elprisetjustnu.se
-const tillatna = [CFG.api, CFG.priser, CFG.integritet, CFG.uppdatering, 'http://www.w3.org', 'https://stats.8bitcat.io', 'https://apps.apple.com'].map((u) => new URL(u).origin);   // w3.org = SVG-namnrymden
+// appar.8bitcat.io = «Fler spel»-listan (flerspel8.js), *.mzstatic.com = Apples ikoner i den listan
+const tillatna = [CFG.api, CFG.priser, CFG.integritet, CFG.uppdatering, 'http://www.w3.org', 'https://stats.8bitcat.io', 'https://apps.apple.com', 'https://appar.8bitcat.io'].map((u) => new URL(u).origin);   // w3.org = SVG-namnrymden
+const ursprung = (u) => { try { return new URL(u).origin; } catch { return u; } };
 const fel = [];
 for (const f of fs.readdirSync(WWW)) {
   if (!/\.(js|html|css)$/.test(f) || f === 'config.js') continue;
   const t = fs.readFileSync(path.join(WWW, f), 'utf8');
-  for (const m of t.matchAll(/https?:\/\/[^\s'"`)<]+/g)) if (!tillatna.includes(new URL(m[0]).origin)) fel.push(`${f}: ${m[0]}`);
+  for (const m of t.matchAll(/https?:\/\/[^\s'"`)<;]+/g)) {
+    if (!tillatna.includes(ursprung(m[0])) && !/^https:\/\/(\*|[\w-]+)\.mzstatic\.com/.test(m[0])) fel.push(`${f}: ${m[0]}`);
+  }
 }
 if (fel.length) throw new Error('okända adresser i appen:\n' + fel.join('\n'));
 console.log(`www: ${fs.readdirSync(WWW).length} filer, version ${CFG.version}, innehåll ${CFG.webVersion}`);
