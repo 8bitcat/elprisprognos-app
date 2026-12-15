@@ -53,5 +53,17 @@
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<!-- elprisprognos:// – djuplänken för In-App Events (Julens elpris, 1.3). Appen öppnas; julkortet ligger överst. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>io.eightbitcat.elprisprognos</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>elprisprognos</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

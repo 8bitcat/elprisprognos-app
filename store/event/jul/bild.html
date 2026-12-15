@@ -1,0 +1,33 @@
+<!doctype html><html lang="sv"><head><meta charset="utf-8"><style>
+*{margin:0;box-sizing:border-box} body{font-family:-apple-system,"Segoe UI",system-ui,sans-serif;color:#fff8ec;overflow:hidden}
+.y{position:relative;width:var(--w);height:var(--h);background:radial-gradient(120% 90% at 20% 10%,#3a1220 0%,#0b1220 55%),#0b1220;overflow:hidden}
+.sno{position:absolute;inset:0;background-image:radial-gradient(2px 2px at 10% 20%,#fff8 50%,transparent 51%),radial-gradient(3px 3px at 70% 12%,#fff6 50%,transparent 51%),radial-gradient(2px 2px at 40% 60%,#fff5 50%,transparent 51%),radial-gradient(3px 3px at 85% 70%,#fff6 50%,transparent 51%),radial-gradient(2px 2px at 25% 85%,#fff5 50%,transparent 51%),radial-gradient(2px 2px at 55% 35%,#fff7 50%,transparent 51%);background-size:420px 380px}
+.staplar{position:absolute;left:0;right:0;bottom:0;height:42%;display:flex;align-items:flex-end;gap:10px;padding:0 40px;opacity:.55}
+.staplar i{flex:1;border-radius:8px 8px 0 0}
+.tel{position:absolute;border-radius:48px;border:10px solid #1c2436;box-shadow:0 30px 80px #000a;background:url(app.png) no-repeat;}
+h1{font-size:var(--h1);font-weight:800;letter-spacing:-1px;line-height:1.05}
+p{font-size:var(--p);opacity:.9;margin-top:18px;line-height:1.3}
+.text{position:absolute}
+.lucka{display:inline-flex;width:var(--l);height:var(--l);border-radius:14px;align-items:center;justify-content:center;font-weight:800;font-size:calc(var(--l)*.42);margin:0 10px 10px 0;background:#ffffff12;border:2px solid #ffffff24;color:#cbd5e1}
+.lucka.o{background:#eab30833;border-color:#eab308aa}.lucka.i{border:4px solid #c81e3a;color:#fff}
+</style></head><body><div class="y" id="y"><div class="sno"></div><div class="staplar" id="st"></div></div>
+<script>
+const q=new URLSearchParams(location.search), typ=q.get('typ'), y=document.getElementById('y');
+const [W,H]=typ==='kort'?[1920,1080]:[1080,1920]; y.style.setProperty('--w',W+'px'); y.style.setProperty('--h',H+'px');
+const f=['#22c55e','#22c55e','#eab308','#eab308','#ef4444','#eab308','#22c55e','#22c55e','#eab308','#ef4444','#ef4444','#eab308','#22c55e','#22c55e','#eab308','#eab308','#22c55e','#22c55e','#eab308','#ef4444','#eab308','#22c55e'];
+const hh=[30,22,45,60,88,70,38,26,50,92,80,55,28,20,40,58,34,24,48,76,52,30];
+document.getElementById('st').innerHTML=f.map((c,i)=>`<i style="background:${c};height:${hh[i]}%"></i>`).join('');
+const luckor=(n,l)=>Array.from({length:n},(_,i)=>`<span class="lucka${i<4?' o':''}" style="--l:${l}px">${i<4?'⭐':20+i>31?20+i-31:20+i}</span>`).join('');
+const t=document.createElement('div'); t.className='text';
+const tel=document.createElement('div'); tel.className='tel';
+if(typ==='kort'){
+  t.style.cssText='left:110px;top:150px;width:900px;--h1:118px;--p:44px';
+  t.innerHTML=`<h1>Julens elpris</h1><p>Ett uppdrag och en julgåva varje dag, 20 december till 6 januari</p><div style="margin-top:44px">${luckor(8,92)}</div>`;
+  Object.assign(tel.style,{right:'150px',top:'90px',width:'620px',height:'1000px',backgroundSize:'620px auto',backgroundPosition:'0 -120px'});
+} else {
+  t.style.cssText='left:80px;top:150px;width:920px;--h1:120px;--p:50px';
+  t.innerHTML=`<h1>Julens elpris</h1><p>Gör dagens uppdrag, öppna en lucka och se hela prognosen tio dygn framåt till midnatt.</p>`;
+  Object.assign(tel.style,{left:'140px',top:'720px',width:'800px',height:'1300px',backgroundSize:'800px auto',backgroundPosition:'0 -160px'});
+}
+y.append(tel,t);
+</script></body></html>
