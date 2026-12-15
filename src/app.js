@@ -896,7 +896,8 @@
   // anonym statistik till stats.8bitcat.io (grundregel 10, 2026-12-13): slumpat id, vilka dagar appen används, händelser
   const S8 = (h) => { try { window.stats8?.h(h); } catch { /* ok */ } };
   try { const f = las('forstaStart', null); window.stats8?.start('elprisprognos', { version: `${CFG.version} (${CFG.webVersion})`, befintlig: !!f, forsta: f ? new Date(f) : undefined }); } catch { /* ok */ }
-  if (!las('forstaStart', null)) spara('forstaStart', new Date().toISOString());
+  const forstaGangen = !las('forstaStart', null);   // ny installation → guiden visas (grundregel 1)
+  if (forstaGangen) spara('forstaStart', new Date().toISOString());
   let kopt = las('kopt', { niva: 0 });
   let butikPriser = null;   // sku → Apples prissträng («9,00 kr»), när produkterna är hämtade
   const butik = () => plug('NativePurchases');
@@ -1221,6 +1222,89 @@
       if (paket?.id) await UPD.next({ id: paket.id });
     } catch (e) { console.warn('uppdatering:', e?.message || e); }
   }
+
+  // ---------- guiden första gången (grundregel 1 + 1c, Carl 2026-12-15) ----------
+  // Pekar steget på en knapp går guiden vidare först när man trycker på just den knappen. Resten av skärmen är
+  // nedtonad och tar inte emot tryck (fyra skivor runt hålet). Bara förklarande steg har «Nästa». «Hoppa över» finns
+  // alltid, och guiden öppnas igen från inställningarna («Visa guiden igen»).
+  const GUIDE = [
+    { sel: '.nurad', text: 'Här ser du elpriset just nu och hur det ligger mot dygnets snitt.', nasta: true },
+    { sel: '#zoner', text: 'Tryck på ditt elområde. SE3 är Stockholm och Göteborg, SE4 är Skåne.' },
+    { sel: '#dagar .dag-rad', text: 'Tryck på ett dygn för att se priset timme för timme.' },
+    { sel: '#langder', text: 'Bästa tid att köra: tryck på hur länge maskinen ska gå, så visar appen när det är billigast.' },
+    { sel: '#installningar', text: 'Tryck på kugghjulet för att slå på notiser om billiga och dyra timmar.' },
+  ];
+  let guideSteg = -1, guideEl = null;
+  function guideRita() {
+    const s = GUIDE[guideSteg], mal = s && document.querySelector(s.sel);
+    if (!guideEl || !mal) return;
+    const r = mal.getBoundingClientRect(), p = 6, W = innerWidth, H = innerHeight;
+    const x0 = Math.max(0, r.left - p), y0 = Math.max(0, r.top - p), x1 = Math.min(W, r.right + p), y1 = Math.min(H, r.bottom + p);
+    const [t, b, l, h, ring] = guideEl.querySelectorAll('.g-skiva, .g-ring');
+    Object.assign(t.style, { left: '0', top: '0', width: W + 'px', height: y0 + 'px' });
+    Object.assign(b.style, { left: '0', top: y1 + 'px', width: W + 'px', height: Math.max(0, H - y1) + 'px' });
+    Object.assign(l.style, { left: '0', top: y0 + 'px', width: x0 + 'px', height: (y1 - y0) + 'px' });
+    Object.assign(h.style, { left: x1 + 'px', top: y0 + 'px', width: Math.max(0, W - x1) + 'px', height: (y1 - y0) + 'px' });
+    Object.assign(ring.style, { left: x0 + 'px', top: y0 + 'px', width: (x1 - x0) + 'px', height: (y1 - y0) + 'px' });
+    const bubbla = guideEl.querySelector('.g-bubbla');
+    const under = y1 + 170 < H;
+    bubbla.style.top = under ? `${y1 + 14}px` : '';
+    bubbla.style.bottom = under ? '' : `${H - y0 + 14}px`;
+  }
+  function guideVisa() {
+    const s = GUIDE[guideSteg], mal = document.querySelector(s.sel);
+    if (!mal) { guideNasta(); return; }
+    if (!mal.closest('#topp')) {   // under huvudet: rulla fram så att det syns mitt på skärmen
+      const y = mal.getBoundingClientRect().top + scrollY - toppHojd() - 90;
+      scrollTo({ top: Math.max(0, y), behavior: 'instant' });
+    }
+    guideEl.querySelector('.g-text').textContent = s.text;
+    guideEl.querySelector('.g-steg').textContent = `${guideSteg + 1} av ${GUIDE.length}`;
+    guideEl.querySelector('.g-nasta').hidden = !s.nasta;
+    guideEl.querySelector('.g-ring').classList.toggle('g-puls', !s.nasta);
+    requestAnimationFrame(guideRita);
+  }
+  function guideSlut(hoppade) {
+    if (!guideEl) return;
+    guideEl.remove(); guideEl = null; guideSteg = -1;
+    document.removeEventListener('click', guideKlick, true);
+    removeEventListener('scroll', guideRita); removeEventListener('resize', guideRita);
+    spara('guideSett', true);
+    S8(hoppade ? 'guide_hoppad' : 'intro_klar');
+    if (!hoppade) setTimeout(() => toast('Klart! Guiden finns kvar under kugghjulet.'), 400);
+  }
+  function guideNasta() {
+    guideSteg++;
+    if (guideSteg >= GUIDE.length) { guideSlut(false); return; }
+    S8('guide_' + (guideSteg + 1));
+    guideVisa();
+  }
+  function guideKlick(e) {   // tryck på den utpekade knappen = nästa steg (trycket går fram till knappen)
+    const s = GUIDE[guideSteg];
+    if (s && !s.nasta && e.target.closest(s.sel)) setTimeout(guideNasta, s.sel === '#installningar' ? 0 : 450);
+  }
+  function guideStarta() {
+    if (guideEl) return;
+    ark.hidden = true;
+    guideEl = document.createElement('div');
+    guideEl.className = 'guide';
+    guideEl.innerHTML = `<div class="g-skiva"></div><div class="g-skiva"></div><div class="g-skiva"></div><div class="g-skiva"></div><div class="g-ring"></div>
+      <div class="g-bubbla" role="dialog" aria-live="polite"><div class="g-steg"></div><p class="g-text"></p>
+      <div class="g-knappar"><button class="knapp g-hoppa">Hoppa över</button><button class="knapp primar g-nasta">Nästa</button></div></div>`;
+    document.body.appendChild(guideEl);
+    guideEl.querySelector('.g-hoppa').addEventListener('click', () => guideSlut(true));
+    guideEl.querySelector('.g-nasta').addEventListener('click', guideNasta);
+    document.addEventListener('click', guideKlick, true);
+    addEventListener('scroll', guideRita, { passive: true }); addEventListener('resize', guideRita);
+    guideSteg = -1; guideNasta();
+  }
+  $('#guide-igen').addEventListener('click', guideStarta);
+  window.__guide = guideStarta;   // (provkörningen)
+  if (forstaGangen || (!las('guideSett', false) && new URLSearchParams(location.search).has('guide'))) {
+    // vänta tills dygnen är ritade, så att stegen har något att peka på
+    const vanta = (n) => { if ($('#dagar .dag-rad') || n > 40) guideStarta(); else setTimeout(() => vanta(n + 1), 250); };
+    setTimeout(() => vanta(0), 600);
+  } else if (!las('guideSett', false)) spara('guideSett', true);   // befintliga användare får ingen guide automatiskt
 
   // huvudets höjd styr var listan börjar
   const satt = () => document.documentElement.style.setProperty('--topp', `${toppHojd()}px`);

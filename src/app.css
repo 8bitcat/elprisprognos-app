@@ -266,3 +266,17 @@ section { scroll-margin-top: calc(var(--topp) + 8px); }
 .tema:disabled { opacity: .45; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--sab) + 18px); z-index: 20; max-width: 92vw; background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 99px; font-size: 13.5px; font-weight: 600; box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
 .toast[hidden] { display: none; }
+
+/* guiden första gången (1.7): nedtonat runt den utpekade knappen, som lyser och pulserar */
+.guide { position: fixed; inset: 0; z-index: 30; pointer-events: none; }
+.guide .g-skiva { position: fixed; background: rgba(4, 8, 18, .72); pointer-events: auto; }
+.guide .g-ring { position: fixed; border: 2px solid var(--bla); border-radius: 12px; box-shadow: 0 0 0 4px rgba(96, 165, 250, .25), 0 0 18px rgba(96, 165, 250, .55); pointer-events: none; }
+.guide .g-ring.g-puls { animation: g-puls 1.4s ease-in-out infinite; }
+@keyframes g-puls { 50% { box-shadow: 0 0 0 9px rgba(96, 165, 250, .12), 0 0 26px rgba(96, 165, 250, .8); } }
+.guide .g-bubbla { position: fixed; left: 16px; right: 16px; max-width: 520px; margin: 0 auto; background: var(--kort); color: var(--text); border: 1px solid var(--linje);
+  border-radius: 16px; padding: 14px 16px 12px; box-shadow: 0 10px 32px rgba(0, 0, 0, .45); pointer-events: auto; }
+.guide .g-steg { font-size: 11.5px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--bla); }
+.guide .g-text { margin: 4px 0 10px; font-size: 15.5px; line-height: 1.4; }
+.guide .g-knappar { display: flex; gap: 8px; justify-content: flex-end; }
+.guide .g-knappar .knapp { width: auto; margin: 0; padding: 8px 14px; }
+@media (prefers-reduced-motion: reduce) { .guide .g-ring.g-puls { animation: none; } }
