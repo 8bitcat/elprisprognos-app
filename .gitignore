@@ -13,3 +13,4 @@ store/butik/
 
 # lokala hemligheter för wrangler dev
 server/.dev.vars
+server/.wrangler/

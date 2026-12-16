@@ -47,9 +47,9 @@
       <p class="liten">Se vad tvätten, bastun eller elbilen kostar och när det är billigast. Samla tolv sparmärken och lås upp nya färgteman.</p>
       <div class="nyheter-knappar"><button class="knapp primar" id="nyheter-visa">Visa</button><button class="knapp" id="nyheter-stang">Stäng</button></div>
     </section>
-    <!-- Julens elpris 20 dec–6 jan (In-App Event): dagens uppdrag, luckorna och gåvan. app.js ritaJul() -->
+    <!-- Händelserna (In-App Events): Julens elpris 20 dec–6 jan, Vinterns kallaste veckor 18–31 jan, Sportlovselen 15 feb–7 mar: dagens uppdrag, luckorna och gåvan. app.js ritaJul() -->
     <section id="jul-kort" class="jul-kort" hidden>
-      <div class="korttopp"><h2>🎄 Julens elpris</h2><span class="liten" id="jul-datum">20 dec – 6 jan</span></div>
+      <div class="korttopp"><h2 id="jul-rubrik">🎄 Julens elpris</h2><span class="liten" id="jul-datum">20 dec – 6 jan</span></div>
       <p class="text" id="jul-text"></p>
       <div id="jul-luckor" class="jul-luckor"></div>
       <p class="liten" id="jul-status"></p>
@@ -126,6 +126,22 @@
       <div id="kostnad"></div>
     </section>
 
+    <!-- månadens sparande (s4, 1.9): ur kalkylerna i Vad kostar det? -->
+    <section id="spar-kort" class="spar-kort" hidden>
+      <div class="korttopp"><h2 id="spar-rubrik">Månadens sparande</h2><span class="liten" id="spar-antal"></span></div>
+      <p class="spar-tal"><b id="spar-kr">0 kr</b><span id="spar-text"></span></p>
+      <button class="knapp" id="spar-dela">Dela</button>
+    </section>
+
+    <!-- historik: förra veckan och 30 dygn bakåt (s6, 1.9) -->
+    <section id="historik">
+      <div class="korttopp"><h2>Historik</h2><div class="seg smal" id="hist-val"><button data-hv="vecka">Förra veckan</button><button data-hv="manad">30 dygn</button></div></div>
+      <p class="liten" id="hist-text">Dygnets snittpris bakåt i tiden.</p>
+      <div id="hist-diagram" class="diagram"></div>
+      <div class="forklaring" id="hist-forklaring" hidden><span><i class="ruta klar"></i>Riktigt pris</span><span><i class="ruta prognosstreck"></i>Vår prognos dagen före</span></div>
+      <p class="liten" id="hist-info"></p>
+    </section>
+
     <section id="marken-kort">
       <div class="korttopp"><h2>Sparmärken <span class="nytt">Nytt</span></h2><span class="liten" id="marken-antal"></span></div>
       <p class="liten" id="marken-text"></p>
@@ -194,6 +210,16 @@
       <label class="val"><span>Morgondagens priser är klara<small>Kl 13.30, med vad prognosen sa</small></span><input type="checkbox" id="notis-morgon"></label>
       <label class="val"><span>Bästa tiden för min maskin<small>15 min före billigaste starten för vald tid under Bästa tid</small></span><input type="checkbox" id="notis-maskin"></label>
       <p class="liten" id="notis-info" hidden></p>
+      <!-- prislarm vid egen gräns (s2, 1.9) -->
+      <h3>Prislarm</h3>
+      <label class="val"><span>Säg till när priset går under<small id="larm-under-text">50 öre/kWh</small></span><input type="checkbox" id="larm-under"></label>
+      <div class="larm-steg" id="larm-under-steg"><button class="steg" data-larm="under:-10">−</button><b id="larm-under-v">50</b> öre/kWh<button class="steg" data-larm="under:10">+</button></div>
+      <label class="val"><span>Säg till när priset går över<small id="larm-over-text">200 öre/kWh</small></span><input type="checkbox" id="larm-over"></label>
+      <div class="larm-steg" id="larm-over-steg"><button class="steg" data-larm="over:-10">−</button><b id="larm-over-v">200</b> öre/kWh<button class="steg" data-larm="over:10">+</button></div>
+      <p class="liten" id="larm-info">Samma pris som appen visar. Larmet gäller ditt elområde.</p>
+      <h3>Totalpris</h3>
+      <button id="total-knapp" class="knapp">Totalpris: vad du faktiskt betalar</button>
+      <h3>Mer</h3>
       <div id="kop-inst" hidden>
         <h3>Prognosen</h3>
         <p class="liten" id="kop-inst-text"></p>
@@ -237,6 +263,21 @@
       <p class="liten" id="pv-validering"></p>
       <div id="pv-nyheter"></div>
       <button id="pv-stang" class="knapp primar">Stäng</button>
+    </div>
+  </div>
+
+  <!-- totalpriset (s3, 1.9): påslag, nätavgift och energiskatt från fakturorna -->
+  <div id="total-ark" class="ark" hidden>
+    <div class="ark-inner hog">
+      <h2>Totalpris: vad du faktiskt betalar</h2>
+      <p class="liten">Spotpriset är ungefär hälften av elräkningen. Fyll i dina siffror från elfakturan och elnätsfakturan, så visar appen totalpriset per kWh, med moms, och vad tvätten faktiskt kostar.</p>
+      <div class="total-rad"><span>Elavtalets påslag<small>Står på elfakturan, ofta 3–9 öre</small></span><span class="total-steg"><button class="steg" data-tot="pas:-0.5">−</button><b id="tot-pas">5</b><button class="steg" data-tot="pas:0.5">+</button></span></div>
+      <div class="total-rad"><span>Nätavgift (överföring)<small>Rörlig avgift på elnätsfakturan, ofta 10–40 öre</small></span><span class="total-steg"><button class="steg" data-tot="nat:-1">−</button><b id="tot-nat">25</b><button class="steg" data-tot="nat:1">+</button></span></div>
+      <div class="total-rad"><span>Energiskatt<small>36 öre 2026, lägre i delar av norra Sverige</small></span><span class="total-steg"><button class="steg" data-tot="skatt:-0.5">−</button><b id="tot-skatt">36</b><button class="steg" data-tot="skatt:0.5">+</button></span></div>
+      <p class="liten">Alla siffror i öre/kWh utan moms; appen lägger på 25 % moms på allt.</p>
+      <div class="total-exempel" id="tot-exempel"></div>
+      <button id="tot-pa" class="knapp primar">Visa totalpris</button>
+      <button id="tot-stang" class="knapp">Stäng</button>
     </div>
   </div>
 

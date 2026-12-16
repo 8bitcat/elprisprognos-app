@@ -69,7 +69,18 @@
   };
   let period = PERIODER[las('period', 'alla')] ? las('period', 'alla') : 'alla';
   let spann = las('spann', 7);                 // 7 = sju dygn, 0 = alla dygn prognosen räcker
-  const ore = (sek) => Math.round(sek * 100 * (moms ? 1.25 : 1));
+  // Totalpriset (s3, 1.9): spotpris + elavtalets påslag + nätavgift (överföring) + energiskatt, allt med moms. Siffrorna
+  // står på elfakturorna; energiskatten är 36 öre/kWh exkl. moms 2026 i större delen av landet. ore() = det man ser
+  // (spot, spot med moms eller totalt), oreD() = skillnader och fel (utan de fasta avgifterna), tillSek() = tillbaka.
+  const TOT0 = { pa: false, nat: 25, skatt: 36, pas: 5 };
+  let total = { ...TOT0, ...(las('total', null) || {}) };
+  const totalPa = () => !!total.pa;
+  const faktor = () => (moms || totalPa() ? 1.25 : 1);
+  const tillagg = () => (totalPa() ? total.nat + total.skatt + total.pas : 0);
+  const ore = (sek) => Math.round((sek * 100 + tillagg()) * faktor());
+  const oreD = (sek) => Math.round(sek * 100 * faktor());
+  const tillSek = (v) => (v / faktor() - tillagg()) / 100;
+  const prisSort = () => (totalPa() ? 'totalpris' : moms ? 'spotpris inkl. moms' : 'spotpris exkl. moms');
   const prognosFor = () => D.senaste?.[zon] || null;
   const harPrognos = () => !!prognosFor()?.timmar?.[prognosFor().huvudmodell?.timme]?.length;
 
@@ -107,6 +118,7 @@
         hamta(apiFor('SE3') + 'traning.json').catch(() => null),
       ]);
       const sakerhet = await hamta(String(CFG.api || '').replace(/SE\d\/?$/, 'sakerhet.json')).catch(() => null);
+      const forraVeckan = await hamta(apiFor('SE3') + 'forra_veckan.json').then((f) => (f?.per_dygn?.length ? { fran: f.fran, till: f.till, per_dygn: f.per_dygn.map((r) => ({ d: r.d, pris: r.pris, fore: r.fore })), fel: f.fel } : null)).catch(() => null);
       const app = await hamta(String(CFG.api || '').replace(/api\/v1\/SE\d\/?$/, 'app/installningar.json')).catch(() => null);
       const senaste = {}, traff = {};
       ZONER.forEach((z, i) => {
@@ -122,7 +134,7 @@
         }
       });
       const nagot = prog.some((x) => x[0]) || p.some(Boolean);
-      D = { senaste, traff, priser, paverkan: paverkan || D.paverkan, traning: traning || D.traning, sakerhet: sakerhet || D.sakerhet, app: app || D.app, hamtad: nagot ? new Date().toISOString() : D.hamtad };
+      D = { senaste, traff, priser, paverkan: paverkan || D.paverkan, traning: traning || D.traning, sakerhet: sakerhet || D.sakerhet, app: app || D.app, forraVeckan: forraVeckan || D.forraVeckan, hamtad: nagot ? new Date().toISOString() : D.hamtad };
       spara('cache3', D);
       rita();
       hamtaProdukter();
@@ -180,7 +192,7 @@
     const nu = Date.now(), idag = sthlm().dag;
     const kv = S.kvartar.find((k) => Date.parse(k.start) <= nu && nu < Date.parse(k.slut))
       || S.lista.find((k) => Date.parse(k.start) <= nu && nu < Date.parse(k.slut));
-    $('#nu-enhet').textContent = 'öre/kWh';
+    $('#nu-enhet').textContent = totalPa() ? 'öre/kWh totalt' : 'öre/kWh';
     if (!kv) { $('#nu-pris').textContent = '–'; $('#nu-text').textContent = D.hamtad ? 'Inget pris för just nu' : 'Hämtar priserna …'; return; }
     const p = ore(kv.pris);
     $('#nu-pris').textContent = p;
@@ -190,7 +202,7 @@
       const snitt = Math.round(medel(dygn)), lo = Math.min(...dygn), hi = Math.max(...dygn);
       // pekaren på den lilla skalan: dygnets billigaste kvart längst till vänster, dyraste längst till höger
       $('#mini-pek').style.left = `${hi > lo ? Math.min(100, Math.max(0, ((p - lo) / (hi - lo)) * 100)) : 50}%`;
-      const kvot = p / Math.max(1, snitt);
+      const sp = S.kvartar.filter((k) => k.dag === idag).map((k) => k.pris), kvot = kv.pris / Math.max(0.001, medel(sp));   // spotpriset: avgifterna jämnar ut
       ord = ' · ' + (kvot < 0.85 ? '<b style="color:var(--gron)">billigt</b>' : kvot > 1.15 ? '<b style="color:var(--rod)">dyrt</b>' : '<b>normalt</b>') + ` mot snittet ${snitt}`;
     }
     const kvar = S.lista.filter((r) => r.riktigt && Date.parse(r.start) > nu);
@@ -207,9 +219,9 @@
   function el(namn, attr = {}, text) { const e = document.createElementNS(NS, namn); for (const [k, v] of Object.entries(attr)) e.setAttribute(k, v); if (text !== undefined) e.textContent = text; return e; }
   function niceSteg(max) { for (const s of [10, 20, 25, 50, 100, 200, 250, 500]) if (max / s <= 5) return s; return 1000; }
   function yAxel(svg, { V, B, y, min, max }) {
-    const steg = niceSteg(ore(max - Math.min(0, min)));
+    const steg = niceSteg(oreD(max - Math.min(0, min)));
     for (let v = Math.ceil(ore(min) / steg) * steg; v <= ore(max); v += steg) {
-      const yy = y(v / 100 / (moms ? 1.25 : 1));
+      const yy = y(tillSek(v));
       svg.append(el('line', { class: 'rutnat', x1: V, x2: B, y1: yy, y2: yy }), el('text', { class: 'axel', x: V - 4, y: yy + 3, 'text-anchor': 'end' }, v));
     }
   }
@@ -532,10 +544,11 @@
     const mer = antyd && antyd.kr >= 0.5 ? `<button class="antydan" data-kop="kostnad">🔒 Du kan spara <b>${kr(antyd.kr)} till</b> om ${antyd.dagar} dagar – lås upp och se</button>`
       : S.lasta?.length && lasPa() ? `<button class="lank" data-kop="kostnad">🔒 ${S.lasta.length} dygn till kan vara billigare – lås upp prognosen</button>` : '';
     ut.innerHTML = `<div class="kostnad-rad"><div><small>Starta nu</small><b>${kr(nu)}</b></div><div class="bast"><small>Billigast: ${nar}</small><b>${kr(bast)}</b></div></div>`
-      + `<p class="liten">${M.ikon} ${esc(M.namn)}: ${String(+M.kwh.toFixed(1)).replace('.', ',')} kWh på ${M.t} ${M.t === 1 ? 'timme' : 'timmar'}, spotpris i ${zon} ${moms ? 'inkl.' : 'exkl.'} moms, utan nätavgift och energiskatt.`
+      + `<p class="liten">${M.ikon} ${esc(M.namn)}: ${String(+M.kwh.toFixed(1)).replace('.', ',')} kWh på ${M.t} ${M.t === 1 ? 'timme' : 'timmar'}, ${totalPa() ? `totalpris i ${zon} med nätavgift, energiskatt, påslag och moms` : `spotpris i ${zon} ${moms ? 'inkl.' : 'exkl.'} moms, utan nätavgift och energiskatt`}.${totalPa() ? '' : ' <button class="lank" data-total="1">Räkna med totalpris</button>'}`
       + (spar >= 0.01 ? ` Du sparar <b>${kr(spar)}</b> per gång${B.basta.riktigt ? '' : ' enligt prognosen'}, ungefär <b>${kr(spar * 52)}</b> om året med en körning i veckan.` : ' Just nu är det lika billigt att starta direkt.')
       + `</p>${mer}`;
     if (spar >= 5) marke('sparsam');
+    loggaSpar(M.id, spar);
   }
 
   // ---------- sparmärken och färgteman (utbyggnaden 1.6) ----------
@@ -561,9 +574,13 @@
     { id: 'skymning', namn: 'Skymning', farg: '#ea580c', kravs: 6 },
     { id: 'lavendel', namn: 'Lavendel', farg: '#7c3aed', kravs: 9 },
     { id: 'guld', namn: 'Guld', farg: '#b7791f', kravs: 12 },
-    { id: 'jul', namn: 'Jul', farg: '#c81e3a', kravs: 0, jul: 3 },   // Julens elpris: tre öppnade luckor
+    { id: 'jul', namn: 'Jul', farg: '#c81e3a', kravs: 0, jul: 3 },      // händelsernas teman: tre öppnade luckor
+    { id: 'frost', namn: 'Frost', farg: '#0284c7', kravs: 0, jul: 3 },
+    { id: 'fjall', namn: 'Fjäll', farg: '#15803d', kravs: 0, jul: 3 },
   ];
-  const temaOppet = (t) => (t.jul ? julAntal() >= t.jul : antalMarken() >= t.kravs);
+  const temaUpplast = las('temaUpplast', {}) || {};   // { jul: '2026-12-22' } – händelsens tema stannar när den är slut
+  { const l = las('julLuckor', null); if (l?.id === 'jul2026' && Object.keys(l.dagar || {}).length >= 3 && !temaUpplast.jul) { temaUpplast.jul = 'x'; spara('temaUpplast', temaUpplast); } }
+  const temaOppet = (t) => (t.jul ? !!temaUpplast[t.id] || (JUL()?.tema === t.id && julAntal() >= t.jul) : antalMarken() >= t.kravs);
   const tagna = las('marken', {}) || {};
   const antalMarken = () => MARKEN.filter((m) => tagna[m.id]).length;
   let tema = las('tema', 'bla');
@@ -618,8 +635,8 @@
     nyttMarke = null;
     $('#teman').innerHTML = TEMAN.map((t) => {
       const oppet = temaOppet(t);
-      if (t.jul && !oppet && !julPagar()) return '';
-      return `<button class="tema${t.id === tema ? ' vald' : ''}" data-tema="${t.id}" ${oppet ? '' : 'disabled'}><i style="background:${t.farg}"></i>${esc(t.namn)}<small>${oppet ? (t.id === tema ? 'Valt' : 'Välj') : t.jul ? `${t.jul} julluckor` : `${t.kravs} märken`}</small></button>`;
+      if (t.jul && !oppet && JUL()?.tema !== t.id) return '';
+      return `<button class="tema${t.id === tema ? ' vald' : ''}" data-tema="${t.id}" ${oppet ? '' : 'disabled'}><i style="background:${t.farg}"></i>${esc(t.namn)}<small>${oppet ? (t.id === tema ? 'Valt' : 'Välj') : t.jul ? `${t.jul} luckor` : `${t.kravs} märken`}</small></button>`;
     }).join('');
     $('#marken-text').textContent = n === MARKEN.length ? 'Alla tolv märken! Guldtemat är ditt.' : `Varje tredje märke låser upp ett nytt färgtema. ${MARKEN.length - n} kvar till Guld.`;
   }
@@ -646,7 +663,7 @@
   function felPerH() {
     const mt = modellTraff(), ut = {};
     if (!harPrognos()) return ut;
-    for (const r of mt?.dygn || []) ut[r.h] = ore(r.medelfel);
+    for (const r of mt?.dygn || []) ut[r.h] = oreD(r.medelfel);
     return ut;
   }
   function ritaOm() {
@@ -659,9 +676,9 @@
     const sedan = per.fran ? datum.format(middag(per.fran)).replace(/\.$/, '') : 'starten';
     $('#sakerhet-text').textContent = `Så mycket har dygnets snittpris i ${zon} i genomsnitt missat, beroende på hur många dygn i förväg prognosen gjordes. `
       + (mt.kalla === 'backtest' ? `Mätt i efterhand på ${n} dygn av historiken sedan ${sedan}; de skarpa mätningarna tar över allteftersom.` : `Mätt på ${n} morgnar sedan ${sedan}.`);
-    const tak = Math.max(...mt.dygn.map((r) => ore(r.medelfel)));
+    const tak = Math.max(...mt.dygn.map((r) => oreD(r.medelfel)));
     $('#sakerhet').innerHTML = mt.dygn.map((r) => `<div class="sak"><span>${r.h === 1 ? '1 dygn' : r.h + ' dygn'}</span>
-      <span class="stapel"><i style="right:${100 - (ore(r.medelfel) / tak) * 100}%"></i></span><span>± ${ore(r.medelfel)} öre</span></div>`).join('');
+      <span class="stapel"><i style="right:${100 - (oreD(r.medelfel) / tak) * 100}%"></i></span><span>± ${oreD(r.medelfel)} öre</span></div>`).join('');
   }
 
 
@@ -738,10 +755,10 @@
     const steg = (iOre ? (egen ? Zs.resa : Zs.resa_ore).filter((r) => r.ore?.[N] != null)
       : (egen ? Zs.resa : T.resa).filter((r) => r.h?.[N] != null));
     const varde = (r) => (iOre ? r.ore[N] : r.h[N]);
-    const visa = (v) => (iOre ? `± ${ore(v)} öre` : `${Math.round(v)} %`);
+    const visa = (v) => (iOre ? `± ${oreD(v)} öre` : `${Math.round(v)} %`);
     if (iOre) {
       const sist = steg[steg.length - 1];
-      $('#tr-procent').textContent = sist ? `± ${ore(varde(sist))}` : '–';
+      $('#tr-procent').textContent = sist ? `± ${oreD(varde(sist))}` : '–';
       $('#tr-under').textContent = sist ? `öre/kWh missar timpriset i ${z} ${nar}` + (egen ? `, mätt i efterhand på ${period(Zs.jamforbar)}.` : `, mätt skarpt sedan ${datumText(sist.fran)}.`) : '';
     } else {
       const t = trafftal(z, n);
@@ -773,7 +790,7 @@
       const dy = (Zs.jamforbar?.dygn || []).filter((r) => r.h <= n), oreFel = dy.length ? dy.reduce((a, r) => a + r.medelfel, 0) / dy.length : null;
       $('#traning-text').textContent = fran + `${z}:s prognos räknas från SE3-prognosen, och alla steg är mätta i efterhand på samma period. `
         + (iOre || oreFel == null ? '' : (z === 'SE4' ? '' : `${z} har ofta låga priser, så några öres miss blir många procent: `)
-          + `${z === 'SE4' ? 'I' : 'i'} öre missar dygnets snittpris i snitt ± ${ore(oreFel)} öre.`);
+          + `${z === 'SE4' ? 'I' : 'i'} öre missar dygnets snittpris i snitt ± ${oreD(oreFel)} öre.`);
     } else {
       $('#traning-text').textContent = fran
         + 'Stegen fram till version 4 är mätta på samma period i efterhand; «Idag» är felet i de skarpa prognoserna'
@@ -801,7 +818,7 @@
       const vantar = (await N.getPending())?.notifications || [];
       const vara = vantar.filter((n) => n.id >= 7000 && n.id < 8000).map((n) => ({ id: n.id }));
       if (vara.length) await N.cancel({ notifications: vara });
-      if (!NOTISER.some((k) => notis[k])) return;
+      if (!nagonNotis()) return;
       const nu = Date.now(), ut = [], idag = sthlm().dag;
       const lagg = (id, title, body, at, extra = {}) => { if (at.getTime() > nu + 30e3) ut.push({ id, title, body, schedule: { at }, extra }); };   // extra.mal: vart trycket leder (m4)
       // kom tillbaka (1.6): planeras om vid varje start, så den kommer bara om appen inte öppnats på åtta dagar –
@@ -858,6 +875,9 @@
           }
         }
       }
+      // prislarmen (s2): i telefonen bara när servern inte skickar dem
+      if (!pushAktiv()) larmTider(S).slice(0, 12).forEach(({ k, g, r }, i) => lagg(7500 + i, k === 'under' ? `Elpriset är under ${g} öre nu` : `Elpriset är över ${g} öre nu`,
+        `${ore(r.pris)} öre/kWh i ${zon} kl ${hh(r.tim)}–${hh((r.tim + 1) % 24)}. ${k === 'under' ? 'Dags för tvätt, disk eller laddning.' : 'Vänta med det som drar mycket el om du kan.'}`, new Date(Date.parse(r.start)), { mal: 'dag', dag: r.dag }));
       if (ut.length) await N.schedule({ notifications: ut.slice(0, 60) });
     } catch (e) { console.warn('notiser:', e?.message || e); }
   }
@@ -865,7 +885,7 @@
   // på «Ja» kommer iOS-frågan. «Inte nu» frågar igen tidigast om 14 dagar. Bara i appen (lokala notiser finns).
   function ritaNotisKort() {
     const k = $('#notis-kort'), svar = las('notisKortSvar', null);
-    const visa = !!LN() && las('bastaProvad', false) && !NOTISER.some((n) => notis[n]) && svar !== 'ja' && !(svar && Date.now() - svar < 14 * 864e5);
+    const visa = !!LN() && las('bastaProvad', false) && !nagonNotis() && svar !== 'ja' && !(svar && Date.now() - svar < 14 * 864e5);
     k.hidden = !visa;
     if (visa && !k.dataset.sett) { k.dataset.sett = '1'; S8('notiskort_visad'); }
   }
@@ -878,6 +898,79 @@
     const m = $('#notis-maskin'); m.checked = true; await slaPaNotis(m, 'maskin');
     toast('🔔 Klart! Du får en notis när elen är billigast. Fler notiser finns under Meny.', 4500);
   }
+  // ---------- prislarm vid egen gräns (s2, 1.9) ----------
+  // «Säg till när priset går under 50 öre» och «… över 200 öre», i samma pris som appen visar. Med servernotiser
+  // skickar servern larmet i tid (den har priserna varje kvart); annars planeras det i telefonen ur de klara priserna
+  // för idag och imorgon, första timmen priset går under eller över gränsen.
+  const LARM0 = { under: { pa: false, v: 50 }, over: { pa: false, v: 200 } };
+  const larm = { under: { ...LARM0.under, ...(las('larm', {})?.under || {}) }, over: { ...LARM0.over, ...(las('larm', {})?.over || {}) } };
+  const nagonNotis = () => NOTISER.some((k) => notis[k]) || larm.under.pa || larm.over.pa;
+  function ritaLarm() {
+    for (const k of ['under', 'over']) {
+      $(`#larm-${k}`).checked = larm[k].pa;
+      $(`#larm-${k}-v`).textContent = larm[k].v;
+      $(`#larm-${k}-text`).textContent = larm[k].pa ? `${larm[k].v} öre/kWh (${prisSort()})` : `Välj en gräns i öre/kWh`;
+      $(`#larm-${k}-steg`).hidden = !larm[k].pa;
+    }
+  }
+  function larmTider(S) {
+    const ut = [], tim = S.lista.filter((r) => r.riktigt);
+    for (const k of ['under', 'over']) {
+      if (!larm[k].pa) continue;
+      const g = larm[k].v;
+      for (let i = 1; i < tim.length; i++) {
+        if (Date.parse(tim[i].start) - Date.parse(tim[i - 1].start) !== 36e5) continue;
+        const a = ore(tim[i - 1].pris), b = ore(tim[i].pris);
+        if (k === 'under' ? a >= g && b < g : a <= g && b > g) ut.push({ k, g, r: tim[i] });
+      }
+    }
+    return ut;
+  }
+  async function notisLov() {
+    const N = LN();
+    if (!N) { toast(native() ? 'Notiser kräver den senaste versionen av appen.' : 'Notiser fungerar i iPhone-appen.'); return false; }
+    let p = await N.checkPermissions().catch(() => null);
+    if (p?.display !== 'granted') { p = await N.requestPermissions().catch(() => null); S8(p?.display === 'granted' ? 'notis_ja' : 'notis_nej'); }
+    if (p?.display !== 'granted') { toast('Appen får inte skicka notiser. Slå på det i iPhones Inställningar → Notiser → Elprisprognos.', 6000); return false; }
+    return true;
+  }
+  async function slaPaLarm(k, ruta) {
+    if (ruta.checked && !(await notisLov())) ruta.checked = false;
+    larm[k].pa = ruta.checked; spara('larm', larm);
+    if (ruta.checked) { S8('larm_' + k); marke('notis'); }
+    ritaLarm(); planeraNotiser(serie()); pushSynk(); pushSkicka();
+  }
+  for (const k of ['under', 'over']) $(`#larm-${k}`).addEventListener('change', (e) => slaPaLarm(k, e.target));
+  let larmTimer = null;
+  document.querySelectorAll('[data-larm]').forEach((b) => b.addEventListener('click', () => {
+    const [k, d] = b.dataset.larm.split(':');
+    larm[k].v = Math.max(-50, Math.min(900, larm[k].v + +d)); spara('larm', larm); ritaLarm();
+    clearTimeout(larmTimer); larmTimer = setTimeout(() => { planeraNotiser(serie()); pushSkicka(); }, 800);
+  }));
+
+  // ---------- totalpriset: arket (s3, 1.9) ----------
+  const totArk = $('#total-ark');
+  const tal = (v) => String(+v.toFixed(1)).replace('.', ',');
+  function ritaTotal() {
+    for (const k of ['pas', 'nat', 'skatt']) $(`#tot-${k}`).textContent = tal(total[k]);
+    const S = serie(), nu = Date.now(), kv = S.kvartar.find((k) => Date.parse(k.start) <= nu && nu < Date.parse(k.slut));
+    $('#tot-exempel').innerHTML = kv ? `Just nu i ${zon}: <b>${Math.round(kv.pris * 125)} öre</b> spotpris med moms → <b>${Math.round((kv.pris * 100 + total.nat + total.skatt + total.pas) * 1.25)} öre/kWh</b> totalt.` : '';
+    $('#tot-pa').textContent = totalPa() ? 'Visa spotpriset i stället' : 'Visa totalpris';
+  }
+  function oppnaTotal() { ritaTotal(); visaArk(totArk); S8('total_oppnad'); spara('totalSett', true); }
+  document.querySelectorAll('[data-tot]').forEach((b) => b.addEventListener('click', () => {
+    const [k, d] = b.dataset.tot.split(':');
+    total[k] = Math.max(0, Math.min(150, Math.round((total[k] + +d) * 10) / 10)); spara('total', total); ritaTotal();
+    if (totalPa()) rita();
+  }));
+  $('#tot-pa').addEventListener('click', () => {
+    total.pa = !totalPa(); if (total.pa) moms = true;
+    spara('total', total); spara('moms', moms); S8(total.pa ? 'total_pa' : 'total_av');
+    stangArk(totArk); ritaLarm(); medAnimation(rita); pushSkicka();
+  });
+  $('#tot-stang').addEventListener('click', () => stangArk(totArk));
+  totArk.addEventListener('click', (e) => { if (e.target === totArk) stangArk(totArk); });
+  $('#total-knapp').addEventListener('click', () => { stangArk($('#ark')); setTimeout(oppnaTotal, 240); });
   async function slaPaNotis(ruta, nyckel) {
     const N = LN(), info = $('#notis-info');
     info.hidden = true;
@@ -911,10 +1004,12 @@
   const pushAktiv = () => !!(PN() && pushKod && las('pushOk', false));
   async function pushSkicka() {
     if (!pushKod || !PN()) return;
-    const pa = NOTISER.some((k) => notis[k]);
+    const pa = nagonNotis();
+    // prislarmet till servern: gränsen i spotpris utan moms (öre), och gränsen som den visas i appen (för texten)
+    const L = (k) => (larm[k].pa ? { s: Math.round(tillSek(larm[k].v) * 1000) / 10, v: larm[k].v } : null);
     try {
       const r = await fetch(PUSH + '/token', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ token: pushKod, zon, moms, morgon: !!notis.morgon, tz: new Date().getTimezoneOffset(), on: pa }) });
+        body: JSON.stringify({ token: pushKod, zon, moms, morgon: !!notis.morgon, tz: new Date().getTimezoneOffset(), on: pa, larm: { under: L('under'), over: L('over') } }) });
       const ok = r.ok && pa;
       if (ok !== las('pushOk', false)) { spara('pushOk', ok); planeraNotiser(serie()); }
     } catch { /* utan nät: nästa start */ }
@@ -922,7 +1017,7 @@
   async function pushSynk() {
     const P = PN();
     if (!P) return;
-    if (!NOTISER.some((k) => notis[k])) { await pushSkicka(); return; }
+    if (!nagonNotis()) { await pushSkicka(); return; }
     try {
       if ((await P.checkPermissions())?.receive !== 'granted') return;
       if (!pushLyssnar) {
@@ -942,7 +1037,7 @@
     if (!Z) { $('#zon-sakerhet').replaceChildren(); $('#zon-tid').replaceChildren(); return; }
     // samma period för alla fyra (jämförbart); annars varje områdes egen mätning
     const rader = (z) => (Z[z]?.jamforbar?.dygn?.length ? Z[z].jamforbar.dygn : Z[z]?.dygn) || [];
-    const fel = (z, h) => { const r = rader(z).find((x) => x.h === h); return r ? `± ${ore(r.medelfel)} öre` : '–'; };
+    const fel = (z, h) => { const r = rader(z).find((x) => x.h === h); return r ? `± ${oreD(r.medelfel)} öre` : '–'; };
     const jf = Z.SE3?.jamforbar;
     $('#zon-tabell-text').textContent = jf ? `Hur mycket dygnets snittpris i snitt har missat, i öre, mätt på samma period för alla fyra `
       + `(${MAN[+jf.fran.slice(5, 7) - 1]} ${jf.fran.slice(0, 4)}–${MAN[+jf.till.slice(5, 7) - 1]} ${jf.till.slice(0, 4)}), och hur varje område räknas.` : '';
@@ -958,8 +1053,8 @@
     const x = (m) => V + (man.indexOf(m) / (man.length - 1)) * (B - V - 6);
     const y = (v) => H - U - (v / max) * (H - U - T);
     const svg = el('svg', { viewBox: `0 0 ${B} ${H}`, role: 'img', 'aria-label': 'Prognosfelet per månad och elområde' });
-    const steg = niceSteg(ore(max));
-    for (let v = 0; v <= ore(max); v += steg) { const yy = y(v / 100 / (moms ? 1.25 : 1)); svg.append(el('line', { class: 'rutnat', x1: V, x2: B, y1: yy, y2: yy }), el('text', { class: 'axel', x: V - 4, y: yy + 3, 'text-anchor': 'end' }, v)); }
+    const steg = niceSteg(oreD(max));
+    for (let v = 0; v <= oreD(max); v += steg) { const yy = y(v / 100 / faktor()); svg.append(el('line', { class: 'rutnat', x1: V, x2: B, y1: yy, y2: yy }), el('text', { class: 'axel', x: V - 4, y: yy + 3, 'text-anchor': 'end' }, v)); }
     man.forEach((m, i) => { if (i % 2 === 0 || i === man.length - 1) svg.append(el('text', { class: 'axel', x: x(m), y: H - 3, 'text-anchor': 'middle' }, MAN[+m.slice(5, 7) - 1])); });
     for (const z of ZONER) {
       const pts = (Z[z]?.manader || []).filter((m) => m.kort != null).map((m) => `${x(m.manad).toFixed(1)},${y(m.kort).toFixed(1)}`);
@@ -977,17 +1072,17 @@
     document.querySelectorAll('#spann [data-n]').forEach((b) => b.classList.toggle('vald', +b.dataset.n === spann));
     document.querySelectorAll('#langder [data-t]').forEach((b) => b.classList.toggle('vald', +b.dataset.t === langd));
     document.querySelectorAll('#perioder [data-p]').forEach((b) => b.classList.toggle('vald', b.dataset.p === period));
-    const m = $('#moms'); m.textContent = moms ? 'inkl. moms' : 'exkl. moms'; m.setAttribute('aria-pressed', String(moms)); m.classList.toggle('vald', moms);
+    const m = $('#moms'); m.textContent = totalPa() ? 'totalpris' : moms ? 'inkl. moms' : 'exkl. moms'; m.setAttribute('aria-pressed', String(moms || totalPa())); m.classList.toggle('vald', moms || totalPa());
   }
   function rita() {
     const S = serie();
     ritaVal(); ritaNu(S); ritaLaget(); ritaOversikt(S); ritaDagar(S); ritaBasta(S); ritaKostnad(S); ritaMarken(); ritaTraning(); ritaOm(); ritaZonSakerhet(); ritaKop(); ritaJul();
-    ritaKorthet(); if (D.hamtad) sparaBesok();
+    ritaKorthet(); ritaLarm(); ritaHistorik(); ritaSpar(); if (D.hamtad) sparaBesok();
     planeraNotiser(S);
     const u = (prognosFor() || D.senaste?.SE3)?.utfardad;
     $('#uppdaterad').textContent = (u ? `Senaste prognosen gjordes ${datum.format(middag(u.slice(0, 10))).replace(/\.$/, '')} kl ${u.slice(11, 16)}. ` : '')
       + (D.hamtad ? `Hämtad ${new Date(D.hamtad).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}.` : '');
-    $('#omrade-text').textContent = `Spotpris i ${ZONNAMN[zon]} ${moms ? 'med 25 % moms men ' : ''}utan nätavgift och energiskatt. Riktiga priser: Nord Pool via elprisetjustnu.se.`;
+    $('#omrade-text').textContent = (totalPa() ? `Totalpris i ${ZONNAMN[zon]}: spotpris + ${total.pas} öre påslag + ${total.nat} öre nätavgift + ${String(total.skatt).replace('.', ',')} öre energiskatt, allt med 25 % moms.` : `Spotpris i ${ZONNAMN[zon]} ${moms ? 'med 25 % moms men ' : ''}utan nätavgift och energiskatt.`) + ' Riktiga priser: Nord Pool via elprisetjustnu.se.';
   }
 
   // ---------- inbyggda delar ----------
@@ -1079,7 +1174,7 @@
   function kopRad(S) {
     if (!lasPa() || niva() >= 10) return '';
     if (annonsAktiv() && provKvar() <= 0) return ` <span class="liten-rad">Hela prognosen är upplåst till kl ${klock(annonsTill)}.</span>`;
-    if (julGavaAktiv() && provKvar() <= 0) return ' <span class="liten-rad">🎁 Julgåvan: hela prognosen är upplåst till midnatt.</span>';
+    if (julGavaAktiv() && provKvar() <= 0) return ' <span class="liten-rad">🎁 Dagens gåva: hela prognosen är upplåst till midnatt.</span>';
     if (S.lasta?.length && kopKortSyns()) return '';   // p3: köpkortet direkt under ersätter knappen
     if (S.lasta?.length) return `<button class="knapp primar las-upp" data-kop="knapp">🔒 ${S.lasta.length} dygn till är låsta${billigast() ? ` – lås upp från ${billigast()}` : ''}</button>`;
     const k = provKvar();
@@ -1260,7 +1355,7 @@
     else egen.t = Math.min(8, Math.max(1, egen.t + +d));
     spara('egen', egen); ritaKostnad(serie());
   }));
-  $('#kostnad').addEventListener('click', (e) => { if (e.target.closest('[data-kop]')) oppnaKop('kostnad'); });
+  $('#kostnad').addEventListener('click', (e) => { if (e.target.closest('[data-kop]')) oppnaKop('kostnad'); if (e.target.closest('[data-total]')) oppnaTotal(); });
   $('#basta').addEventListener('click', (e) => { if (e.target.closest('[data-kop]')) oppnaKop('basta'); });
   $('#teman').addEventListener('click', (e) => {
     const b = e.target.closest('[data-tema]');
@@ -1272,7 +1367,14 @@
   if (las('nytt160', false)) nyttSett();
   $('#nyheter-stang').addEventListener('click', nyttSett);
   $('#nyheter-visa').addEventListener('click', () => { $('#kostnad-kort').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-  $('#moms').addEventListener('click', () => { moms = !moms; spara('moms', moms); medAnimation(rita); pushSkicka(); });
+  // s3: knappen växlar exkl. moms → inkl. moms → totalpris → exkl. moms. Första gången totalpriset väljs öppnas arket.
+  $('#moms').addEventListener('click', () => {
+    if (totalPa()) { total.pa = false; moms = false; }
+    else if (!moms) moms = true;
+    else if (las('totalSett', false)) total.pa = true;
+    else { oppnaTotal(); return; }
+    spara('moms', moms); spara('total', total); medAnimation(rita); pushSkicka();
+  });
   document.querySelectorAll('#spann [data-n]').forEach((b) => b.addEventListener('click', () => {
     spann = +b.dataset.n; spara('spann', spann); ritaVal(); const S = serie(); medAnimation(() => { ritaOversikt(S); ritaBasta(S); });
     betygOgonblick('spann');
@@ -1406,56 +1508,88 @@
     } catch (e) { console.warn('uppdatering:', e?.message || e); }
   }
 
-  // ---------- Julens elpris: händelsen i appen + In-App Event i App Store (bonus 11, 2026-12-15) ----------
-  // 20 december–6 januari. Varje dag ett uppdrag i appens egna delar och en lucka i kalendern. Den som gör dagens
-  // uppdrag får dagens gåva: hela prognosen 10 dygn framåt till midnatt (den som redan köpt allt får bara luckan).
-  // Tre luckor låser upp färgtemat Jul. Datumen kan styras utan bygge: "handelse": {id, start, slut} i installningar.json.
-  const JUL = () => ({ id: 'jul2026', start: '2026-12-20', slut: '2027-01-06', ...(D.app?.handelse || {}) });
-  const JUL_UPPDRAG = [
-    { text: 'Öppna ett dygn under Dag för dag och se timmarna', sel: '#dagar .dag-rad', mal: '#dagar' },
-    { text: 'Välj hur länge maskinen ska gå under Bästa tid att köra', sel: '#langder .flik', mal: '#langder' },
-    { text: 'Räkna ut vad en maskin kostar under Vad kostar det?', sel: '#maskiner .maskin', mal: '#maskiner' },
-    { text: 'Tryck på Läget och se vad som påverkar elpriset just nu', sel: '#laget', mal: '#laget' },
-    { text: 'Välj en tid på dygnet under Bästa tid att köra', sel: '#perioder .flik', mal: '#perioder' },
-    { text: 'Byt elområde och jämför priset', sel: '#zoner [data-z]', mal: '#zoner' },
+  // ---------- Händelserna: Julens elpris och de som följer (bonus 11 2026-12-15, apprapportens s8 1.9) ----------
+  // En händelse i månaden, var och en med In-App Event i App Store. Varje dag ett uppdrag i appens egna delar och en
+  // lucka i kalendern. Den som gör dagens uppdrag får dagens gåva: hela prognosen 10 dygn framåt till midnatt (den som
+  // redan köpt allt får bara luckan). Tre luckor låser upp händelsens färgtema för alltid. Datumen kan styras utan
+  // bygge: "handelse": {id, start, slut} i installningar.json ändrar händelsen med samma id (eller den första).
+  const HANDELSER = [
+    { id: 'jul2026', namn: 'Julens elpris', ikon: '🎄', klass: 'jul', tema: 'jul', temaNamn: 'julfärgen', start: '2026-12-20', slut: '2027-01-06', uppdrag: [
+      { text: 'Öppna ett dygn under Dag för dag och se timmarna', sel: '#dagar .dag-rad', mal: '#dagar' },
+      { text: 'Välj hur länge maskinen ska gå under Bästa tid att köra', sel: '#langder .flik', mal: '#langder' },
+      { text: 'Räkna ut vad en maskin kostar under Vad kostar det?', sel: '#maskiner .maskin', mal: '#maskiner' },
+      { text: 'Tryck på Läget och se vad som påverkar elpriset just nu', sel: '#laget', mal: '#laget' },
+      { text: 'Välj en tid på dygnet under Bästa tid att köra', sel: '#perioder .flik', mal: '#perioder' },
+      { text: 'Byt elområde och jämför priset', sel: '#zoner [data-z]', mal: '#zoner' },
+    ] },
+    { id: 'kyla2027', namn: 'Vinterns kallaste veckor', ikon: '❄️', klass: 'kyla', tema: 'frost', temaNamn: 'frostfärgen', start: '2027-01-18', slut: '2027-01-31', uppdrag: [
+      { text: 'Tryck på Läget och se hur kylan påverkar elpriset', sel: '#laget', mal: '#laget' },
+      { text: 'Räkna ut vad varmvattenberedaren kostar under Vad kostar det?', sel: '#maskiner [data-m="varmvatten"]', mal: '#maskiner' },
+      { text: 'Öppna ett dygn längre fram och se om kylan släpper', sel: '#dagar .dag-rad', mal: '#dagar' },
+      { text: 'Leta bästa tid på natten under Bästa tid att köra', sel: '#perioder [data-p="natt"]', mal: '#perioder' },
+      { text: 'Titta på historiken: hur dyr var förra veckan?', sel: '#hist-val [data-hv]', mal: '#historik' },
+      { text: 'Byt elområde och jämför kylan i norr och söder', sel: '#zoner [data-z]', mal: '#zoner' },
+      { text: 'Räkna ut vad en timme i ugnen kostar', sel: '#maskiner [data-m="ugn"]', mal: '#maskiner' },
+    ] },
+    { id: 'sportlov2027', namn: 'Sportlovselen', ikon: '⛷️', klass: 'sportlov', tema: 'fjall', temaNamn: 'fjällfärgen', start: '2027-02-15', slut: '2027-03-07', uppdrag: [
+      { text: 'Räkna ut vad bastun kostar efter skidåkningen', sel: '#maskiner [data-m="bastu"]', mal: '#maskiner' },
+      { text: 'Räkna ut vad det kostar att ladda elbilen inför resan', sel: '#maskiner [data-m="elbil"]', mal: '#maskiner' },
+      { text: 'Välj 8 timmar under Bästa tid att köra och ladda över natten', sel: '#langder [data-t="8"]', mal: '#langder' },
+      { text: 'Byt elområde och se priset där du åker skidor', sel: '#zoner [data-z]', mal: '#zoner' },
+      { text: 'Öppna ett dygn under Dag för dag och se timmarna', sel: '#dagar .dag-rad', mal: '#dagar' },
+      { text: 'Tryck på Läget och se vad som påverkar elpriset', sel: '#laget', mal: '#laget' },
+      { text: 'Räkna ut vad torktumlaren kostar för blöta skidkläder', sel: '#maskiner [data-m="tork"]', mal: '#maskiner' },
+    ] },
   ];
-  function julPagar() { const J = JUL(), d = sthlm().dag; return d >= J.start && d <= J.slut; }
-  function julLuckor() { const l = las('julLuckor', null); return l && l.id === JUL().id ? l : { id: JUL().id, dagar: {} }; }
+  // händelsen som pågår idag (eller null), med datumen från installningar.json om de finns
+  function JUL() {
+    const o = D.app?.handelse, d = sthlm().dag;
+    const lista = HANDELSER.map((h, i) => (o && (o.id === h.id || (!o.id && i === 0)) ? { ...h, ...o, id: h.id } : h));
+    return lista.find((h) => d >= h.start && d <= h.slut) || null;
+  }
+  function julPagar() { return !!JUL(); }
+  function julLuckor() { const J = JUL(), l = las('julLuckor', null); return J && l && l.id === J.id ? l : { id: J?.id || '', dagar: {} }; }
   function julAntal() { return Object.keys(julLuckor().dagar).length; }
   function julGavaAktiv() { return Date.now() < (+las('julGava', 0) || 0); }
   const julDag = () => Math.round((Date.parse(sthlm().dag) - Date.parse(JUL().start)) / 864e5);
-  const julIdag = () => JUL_UPPDRAG[((julDag() % JUL_UPPDRAG.length) + JUL_UPPDRAG.length) % JUL_UPPDRAG.length];
+  const julIdag = () => { const U = JUL().uppdrag; return U[((julDag() % U.length) + U.length) % U.length]; };
   const julKlar = () => !!julLuckor().dagar[sthlm().dag];
   const julGavaGaller = () => lasPa() && niva() < 10;   // gåvan betyder bara något när prognosen är låst
   function ritaJul() {
-    const kort = $('#jul-kort');
-    if (!julPagar()) { kort.hidden = true; return; }
-    const J = JUL(), L = julLuckor(), alla = Math.round((Date.parse(J.slut) - Date.parse(J.start)) / 864e5) + 1;
+    const kort = $('#jul-kort'), J = JUL();
+    if (!J) { kort.hidden = true; return; }
+    const L = julLuckor(), alla = Math.round((Date.parse(J.slut) - Date.parse(J.start)) / 864e5) + 1;
     kort.hidden = false;
+    kort.className = `jul-kort handelse-${J.klass}`;
+    $('#jul-rubrik').textContent = `${J.ikon} ${J.namn}`;
     const kortDag = (d) => datum.format(middag(d)).replace(/\.$/, '');
     $('#jul-datum').textContent = `${kortDag(J.start)} – ${kortDag(J.slut)}`;
     $('#jul-text').innerHTML = julKlar()
       ? (julGavaGaller() && julGavaAktiv() ? '🎁 Dagens lucka är öppnad: <b>hela prognosen är upplåst till midnatt.</b> Nytt uppdrag imorgon.' : '⭐ Dagens lucka är öppnad. Nytt uppdrag imorgon.')
       : `<b>Dagens uppdrag:</b> ${esc(julIdag().text)}.<br>${julGavaGaller() ? 'Gör det och öppna dagens lucka: hela prognosen 10 dygn framåt gratis till midnatt.' : 'Gör det och öppna dagens lucka.'}`;
+    $('#jul-luckor').style.gridTemplateColumns = `repeat(${alla % 7 === 0 ? 7 : 9}, 1fr)`;
     $('#jul-luckor').innerHTML = Array.from({ length: alla }, (_, i) => {
       const d = plusDag(J.start, i), idag = d === sthlm().dag;
       return `<span class="lucka${L.dagar[d] ? ' oppen' : ''}${idag ? ' idag' : ''}">${L.dagar[d] ? '⭐' : +d.slice(8)}</span>`;
     }).join('');
-    const n = julAntal();
-    $('#jul-status').textContent = n >= 3 ? `${n} luckor öppnade. Julfärgen finns under Sparmärken.` : `${n} av 3 luckor till julfärgen.`;
+    const n = julAntal(), T = J.temaNamn;
+    $('#jul-status').textContent = n >= 3 || temaUpplast[J.tema] ? `${n} luckor öppnade. ${stor(T)} finns under Sparmärken.` : `${n} av 3 luckor till ${T}.`;
     $('#jul-knapp').hidden = julKlar();
   }
   function julGjort() {
     if (!julPagar() || julKlar()) return;
-    const L = julLuckor(), idag = sthlm().dag;
+    const J = JUL(), L = julLuckor(), idag = sthlm().dag;
     L.dagar[idag] = true; spara('julLuckor', L);
-    S8('handelse_uppdrag');
+    S8('handelse_uppdrag'); S8('handelse_' + J.id);
     const gava = julGavaGaller();
     if (gava) { spara('julGava', klockan(plusDag(idag, 1), 0).getTime()); S8('handelse_gava'); }
     const n = julAntal();
-    toast(gava ? '🎁 Dagens julgåva: hela prognosen är upplåst till midnatt' : `⭐ Lucka ${n} öppnad`);
+    toast(gava ? '🎁 Dagens gåva: hela prognosen är upplåst till midnatt' : `⭐ Lucka ${n} öppnad`);
     if (gava) { const f = synligaSet(); setTimeout(() => { nyaDygn = new Set(serie().lista.map((r) => r.dag).filter((d) => !f.has(d))); medAnimation(rita); }, 500); } else setTimeout(rita, 500);
-    if (n === 3) setTimeout(() => nyttTema(TEMAN.find((t) => t.jul), 'Tre luckor öppnade! Julfärgen är din så länge du vill.'), 2500);
+    if (n >= 3 && !temaUpplast[J.tema]) {
+      temaUpplast[J.tema] = idag; spara('temaUpplast', temaUpplast);
+      setTimeout(() => nyttTema(TEMAN.find((t) => t.id === J.tema), `Tre luckor öppnade! ${stor(J.temaNamn)} är din så länge du vill.`), 2500);
+    }
   }
   // dagens uppdrag klaras av när man gör det, var man än trycker ifrån. Fångstfasen (true): #dagar och #maskiner ritar
   // om sig själva med innerHTML i sina egna lyssnare, så i bubbelfasen satt det tryckta elementet inte längre kvar i
@@ -1482,7 +1616,7 @@
     { sel: '#langder', text: 'Bästa tid att köra: tryck på hur länge maskinen ska gå, så visar appen när det är billigast.' },
     // u4: guiden slutar vid notisfrågan, som dyker upp efter första Bästa tid (hoppas över om notiser redan är på)
     { sel: '#notis-kort:not([hidden]) .nk-knappar', text: 'Vill du få en notis när elen är billigast? Svara här.' },
-    { sel: '#installningar', text: 'Under Meny finns alla notiser och guiden. Tryck på Meny.' },
+    { sel: '#installningar', text: 'Under Meny finns notiserna, prislarmet, totalpriset och guiden. Tryck på Meny.' },
   ];
   const GUIDE_ZONER = [['SE1', 'Luleå', 'norra Sverige'], ['SE2', 'Sundsvall', 'norra Mellansverige'], ['SE3', 'Stockholm, Göteborg', 'Mellansverige'], ['SE4', 'Malmö', 'södra Sverige']];
   let guideSteg = -1, guideEl = null;
@@ -1563,6 +1697,110 @@
     setTimeout(() => vanta(0), 600);
   } else if (!las('guideSett', false)) spara('guideSett', true);   // befintliga användare får ingen guide automatiskt
 
+  // ---------- historik: förra veckan och 30 dygn bakåt (s6, 1.9) ----------
+  // Förra veckan i SE3 kommer ur prognosens egen fil (forra_veckan.json: riktigt snittpris per dygn och vad prognosen
+  // sa morgonen före). 30 dygn och de andra elområdena hämtas från elprisetjustnu.se när kortet syns, en gång per
+  // dygn, och sparas i telefonen (gamla priser ändras aldrig).
+  let histVal = las('histVal', 'vecka'), histLaddar = false, histSynlig = false;
+  const histForsokt = new Set();   // zon+val som hämtats den här gången (utan nät: inte om och om igen)
+  const histCache = las('hist', {}) || {};   // { SE3: { 'YYYY-MM-DD': kr } }
+  async function hamtaHistorik(dagar) {
+    const idag = sthlm().dag, z = zon, C = (histCache[z] ||= {});
+    const saknas = Array.from({ length: dagar }, (_, i) => plusDag(idag, -1 - i)).filter((d) => C[d] == null);
+    if (!saknas.length || histLaddar) return;
+    histLaddar = true; ritaHistorik();
+    try {
+      const res = await Promise.all(saknas.map((d) => hamtaPriser(d, z)));
+      res.forEach((r, i) => { if (Array.isArray(r) && r.length >= 20) C[saknas[i]] = medel(r.map((x) => x.SEK_per_kWh)); });
+      for (const d of Object.keys(C)) if (d < plusDag(idag, -45)) delete C[d];
+      spara('hist', histCache);
+    } finally { histLaddar = false; ritaHistorik(); }
+  }
+  function ritaHistorik() {
+    document.querySelectorAll('#hist-val [data-hv]').forEach((b) => b.classList.toggle('vald', b.dataset.hv === histVal));
+    const n = histVal === 'vecka' ? 7 : 30, idag = sthlm().dag, C = histCache[zon] || {};
+    const FV = zon === 'SE3' && histVal === 'vecka' ? D.forraVeckan : null;
+    const rader = FV ? FV.per_dygn.map((r) => ({ d: r.d, p: r.pris / 100, f: r.fore != null ? r.fore / 100 : null }))
+      : Array.from({ length: n }, (_, i) => plusDag(idag, -n + i)).filter((d) => C[d] != null).map((d) => ({ d, p: C[d], f: null }));
+    const mal = $('#hist-diagram'), info = $('#hist-info');
+    $('#hist-forklaring').hidden = !FV;
+    const behov = histVal === 'manad' || zon !== 'SE3', nyckel = zon + histVal;
+    if (behov && histSynlig && !histLaddar && !histForsokt.has(nyckel)) { histForsokt.add(nyckel); setTimeout(() => hamtaHistorik(n), 0); }
+    if (rader.length < 2) { mal.innerHTML = histLaddar ? '<div class="skelett" style="height:120px"></div>' : ''; info.textContent = histLaddar ? 'Hämtar priserna bakåt …' : 'Historiken hämtas när det finns nät.'; return; }
+    const B = 340, H = 140, V = 26, U = 16, T = 8;
+    const max = Math.max(0.3, ...rader.map((r) => Math.max(r.p, r.f ?? 0))) * 1.08, min = Math.min(0, ...rader.map((r) => r.p));
+    const y = (v) => H - U - ((v - min) / (max - min)) * (H - U - T);
+    const bw = (B - V) / rader.length;
+    const svg = el('svg', { viewBox: `0 0 ${B} ${H}`, role: 'img', 'aria-label': 'Elpriset per dygn bakåt', class: animera ? 'vaxer' : '' });
+    yAxel(svg, { V, B, y, min, max });
+    const sn = medel(rader.map((r) => r.p));
+    rader.forEach((r, i) => {
+      const x0 = V + i * bw;
+      svg.append(el('rect', { class: 'stapel-hist', x: x0 + bw * 0.15, width: bw * 0.7, y: y(Math.max(0, r.p)), height: Math.max(0.5, Math.abs(y(0) - y(r.p))), rx: 1.5, fill: farg(r.p, sn) }));
+      if (r.f != null) svg.append(el('line', { class: 'hist-prognos', x1: x0 + bw * 0.05, x2: x0 + bw * 0.95, y1: y(r.f), y2: y(r.f) }));
+      const visa = n <= 7 || i % 5 === 0 || i === rader.length - 1;
+      if (visa) svg.append(el('text', { class: 'axel', x: x0 + bw / 2, y: H - 3, 'text-anchor': 'middle' }, n <= 7 ? stor(vd(r.d)) : `${+r.d.slice(8)}/${+r.d.slice(5, 7)}`));
+    });
+    mal.replaceChildren(svg);
+    const bil = rader.reduce((a, r) => (r.p < a.p ? r : a)), dyr = rader.reduce((a, r) => (r.p > a.p ? r : a));
+    const kort = (d) => `${vd(d)} ${datum.format(middag(d)).replace(/\.$/, '')}`;
+    info.innerHTML = `Snitt ${ore(sn)} öre/kWh. Billigast ${kort(bil.d)} (${ore(bil.p)} öre), dyrast ${kort(dyr.d)} (${ore(dyr.p)} öre).`
+      + (FV?.fel?.fore ? ` Prognosen morgonen före missade dygnets timpris med i snitt ± ${oreD(FV.fel.fore.ore / 100)} öre.` : '');
+    $('#hist-text').textContent = FV ? `Dygnets snittpris i ${zon} ${kort(FV.fran)} – ${kort(FV.till)}, och vad vår prognos sa morgonen före.` : `Dygnets snittpris i ${zon} de senaste ${n} dygnen.`;
+  }
+  document.querySelectorAll('#hist-val [data-hv]').forEach((b) => b.addEventListener('click', () => {
+    histVal = b.dataset.hv; spara('histVal', histVal); S8('historik_' + histVal);
+    medAnimation(ritaHistorik);
+  }));
+  // hämtas först när kortet syns
+  const histVakt = new IntersectionObserver((e) => { const syns = e.some((x) => x.isIntersecting); if (syns !== histSynlig) { histSynlig = syns; if (syns) ritaHistorik(); } }, { rootMargin: '300px' });
+  histVakt.observe($('#historik'));
+
+  // ---------- månadens sparande (s4, 1.9) ----------
+  // Varje gång man räknar på en maskin och den billigaste tiden är billigare än att starta nu sparas skillnaden, en
+  // gång per maskin och dygn. Kortet visar summan för månaden och kan delas som en bild med länken till appen.
+  const sparlogg = las('sparlogg', {}) || {};   // { 'YYYY-MM': { 'tvatt|YYYY-MM-DD': kr } }
+  function loggaSpar(id, kr) {
+    if (!(kr >= 0.05)) return;
+    const d = sthlm().dag, m = d.slice(0, 7), L = (sparlogg[m] ||= {}), k = `${id}|${d}`;
+    if (L[k] != null && L[k] >= kr) return;
+    L[k] = Math.round(kr * 100) / 100;
+    for (const x of Object.keys(sparlogg)) if (x < plusDag(d, -100).slice(0, 7)) delete sparlogg[x];
+    spara('sparlogg', sparlogg); ritaSpar();
+  }
+  const MANAD = ['januari', 'februari', 'mars', 'april', 'maj', 'juni', 'juli', 'augusti', 'september', 'oktober', 'november', 'december'];
+  function sparNu() { const m = sthlm().dag.slice(0, 7), L = sparlogg[m] || {}; return { m, kr: Object.values(L).reduce((a, x) => a + x, 0), n: Object.keys(L).length }; }
+  function ritaSpar() {
+    const { m, kr: summa, n } = sparNu(), k = $('#spar-kort');
+    k.hidden = n < 1;
+    if (k.hidden) return;
+    $('#spar-rubrik').textContent = `Sparat i ${MANAD[+m.slice(5) - 1]}`;
+    $('#spar-kr').textContent = kr(summa);
+    $('#spar-antal').textContent = `${n} ${n === 1 ? 'kalkyl' : 'kalkyler'}`;
+    $('#spar-text').textContent = `Så mycket billigare blir det att köra vid Bästa tid i stället för direkt, för maskinerna du räknat på i ${MANAD[+m.slice(5) - 1]}.`;
+  }
+  async function delaSpar() {
+    const { m, kr: summa } = sparNu(), man = MANAD[+m.slice(5) - 1];
+    const text = `Jag har hittat billigare eltider värda ${kr(summa)} i ${man} med Elprisprognos:`;
+    S8('spar_dela');
+    try {
+      const c = document.createElement('canvas'); c.width = 1080; c.height = 1080;
+      const g = c.getContext('2d'), bla = getComputedStyle(document.documentElement).getPropertyValue('--bla').trim() || '#3b82f6';
+      g.fillStyle = '#0b1220'; g.fillRect(0, 0, 1080, 1080);
+      g.fillStyle = bla; g.beginPath(); g.arc(540, 430, 300, 0, Math.PI * 2); g.globalAlpha = 0.18; g.fill(); g.globalAlpha = 1;
+      g.textAlign = 'center'; g.fillStyle = '#93a1bd'; g.font = '600 46px -apple-system, Helvetica, Arial, sans-serif';
+      g.fillText(`Sparat i ${man} med`, 540, 300); g.fillText('Bästa tid att köra', 540, 360);
+      g.fillStyle = '#22c55e'; g.font = '800 190px -apple-system, Helvetica, Arial, sans-serif'; g.fillText(kr(summa), 540, 560);
+      g.fillStyle = '#e8eefc'; g.font = '700 58px -apple-system, Helvetica, Arial, sans-serif'; g.fillText('⚡ Elprisprognos', 540, 860);
+      g.fillStyle = '#93a1bd'; g.font = '500 38px -apple-system, Helvetica, Arial, sans-serif'; g.fillText('Elpriset 10 dygn framåt – App Store', 540, 920);
+      const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+      const fil = blob && new File([blob], 'elprisprognos-sparat.png', { type: 'image/png' });
+      if (fil && navigator.canShare?.({ files: [fil] })) { await navigator.share({ files: [fil], text: `${text} https://apps.apple.com/app/id${APP_ID}` }); return; }
+    } catch (e) { if (/abort/i.test(String(e?.name || e))) return; }
+    const r = await window.flerspel8?.dela({ id: APP_ID, titel: 'Elprisprognos', text });
+    if (r === 'kopierad') toast('Länken till appen är kopierad');
+  }
+  $('#spar-dela').addEventListener('click', delaSpar);
   // ---------- huvudet fälls ihop när man rullar (u1, 1.8) ----------
   // Huvudet tog 236 punkter (28 % av skärmen) hela tiden. Rullar man ner fälls elområdet och Läget ihop, och priset
   // och Meny står kvar. Listans början flyttas inte (--topp mäts bara när huvudet är helt).
@@ -1590,7 +1828,7 @@
     const snittIdag = medel(S.lista.filter((r) => r.riktigt && r.dag === idag).map((r) => r.pris));
     const igar = las('dygnSnitt', {})?.[zon]?.[plusDag(idag, -1)];
     if (igar != null && snittIdag) {
-      const d = ore(snittIdag) - Math.round(igar * 100 * (moms ? 1.25 : 1));
+      const d = oreD(snittIdag - igar);
       rader.push(Math.abs(d) < 3 ? `↔ Ungefär som igår, snitt ${ore(snittIdag)} öre` : `${d < 0 ? '⬇' : '⬆'} ${Math.abs(d)} öre ${d < 0 ? 'billigare' : 'dyrare'} än igår i snitt (${ore(snittIdag)} öre)`);
     }
     const utf = prognosFor()?.utfardad;
@@ -1598,7 +1836,7 @@
       let storst = null;
       for (const d of [...new Set(S.lista.filter((r) => !r.riktigt).map((r) => r.dag))]) {
         const gammal = forraBesok.snitt[d]; if (gammal == null) continue;
-        const ny = medel(S.lista.filter((r) => r.dag === d).map((r) => r.pris)), diff = Math.round((ny - gammal) * 100 * (moms ? 1.25 : 1));
+        const ny = medel(S.lista.filter((r) => r.dag === d).map((r) => r.pris)), diff = oreD(ny - gammal);
         if (!storst || Math.abs(diff) > Math.abs(storst.diff)) storst = { d, diff };
       }
       rader.push(storst && Math.abs(storst.diff) >= 5 ? `🔭 Prognosen har ändrats: ${dagOrd(storst.d).toLowerCase()} blir ${Math.abs(storst.diff)} öre ${storst.diff < 0 ? 'billigare' : 'dyrare'} än vi trodde` : '🔭 Prognosen är uppdaterad sedan sist, utan stora ändringar.');
