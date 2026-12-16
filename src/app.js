@@ -1313,9 +1313,12 @@
     toast(gava ? '🎁 Dagens julgåva: hela prognosen är upplåst till midnatt' : `⭐ Lucka ${n} öppnad${n === 3 ? ' – julfärgen är upplåst' : ''}`);
     setTimeout(rita, 500);
   }
-  document.addEventListener('click', (e) => {   // dagens uppdrag klaras av när man gör det, var man än trycker ifrån
+  // dagens uppdrag klaras av när man gör det, var man än trycker ifrån. Fångstfasen (true): #dagar och #maskiner ritar
+  // om sig själva med innerHTML i sina egna lyssnare, så i bubbelfasen satt det tryckta elementet inte längre kvar i
+  // sidan och closest() hittade inget (apprapporten 16 dec: «Öppna ett dygn» och «Räkna ut vad en maskin kostar»).
+  document.addEventListener('click', (e) => {
     if (julPagar() && !julKlar() && !guideEl && e.target.closest(julIdag().sel)) setTimeout(julGjort, 600);
-  });
+  }, true);
   $('#jul-knapp').addEventListener('click', () => {
     const m = document.querySelector(julIdag().mal);
     if (!m) return;
