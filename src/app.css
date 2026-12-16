@@ -290,3 +290,105 @@ section { scroll-margin-top: calc(var(--topp) + 8px); }
 .jul-luckor .lucka.idag { border: 2px solid #c81e3a; color: var(--text); }
 .jul-puls { animation: jul-puls 1.2s ease-in-out 3; border-radius: 12px; }
 @keyframes jul-puls { 50% { box-shadow: 0 0 0 4px rgba(200, 30, 58, .55), 0 0 22px rgba(200, 30, 58, .5); } }
+
+/* ===== 1.8: apprapportens förslag (16 dec) ===== */
+/* u1: Meny med text, 44 punkter höga val i huvudet, huvudet fälls ihop när man rullar */
+.menyknapp { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px; margin-right: -8px; border: 0; border-radius: 12px; background: none; color: var(--bla); font-size: 15px; font-weight: 600; }
+#zoner button { min-height: 40px; min-width: 44px; padding: 0 10px; font-size: 14px; }
+#moms { min-height: 44px; padding: 0 13px; }
+.valrad, #topp .laget { max-height: 80px; transition: max-height .22s ease, opacity .18s ease, margin .22s ease, padding .22s ease; overflow: hidden; }
+#topp.ihop .valrad, #topp.ihop .laget { max-height: 0; min-height: 0; opacity: 0; margin-top: 0; padding-top: 0; padding-bottom: 0; border-width: 0; pointer-events: none; }
+#topp.ihop .nurad { margin-top: 2px; }
+#topp.ihop .mini { display: none; }
+#topp .laget { min-height: 44px; }
+.laget-faktorer { align-items: center; gap: 6px !important; justify-content: flex-start !important; }
+.lg-antal { font-weight: 800; white-space: nowrap; padding: 3px 8px; border-radius: 99px; color: #fff; background: #eab308; }
+.lg-antal.mycket { background: #ef4444; } .lg-antal.stor { background: #f97316; } .lg-antal.viss { background: #eab308; color: #1f2937; }
+.lg-antal.positiv, .lg-antal.normal { background: rgba(34, 197, 94, .18); color: var(--gron); }
+.lg-namn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.lg-pil { font-size: 18px; color: var(--svag); }
+/* u5: två hela segmentrader med 44 punkter höga knappar, «Visa i öre» som länk */
+.tr-val .seg { display: flex; width: 100%; }
+.tr-val .seg button { flex: 1; min-height: 40px; font-size: 13px; }
+#tr-enhet { margin: -2px 0 8px; font-size: 13px; }
+/* a3 + u6: lappen tonar, och ligger överst när ett ark är öppet */
+.toast { opacity: 0; transition: opacity .2s ease, transform .2s ease; transform: translate(-50%, 8px); }
+.toast.syns { opacity: 1; transform: translate(-50%, 0); }
+.toast.uppe { bottom: auto; top: calc(var(--sat) + 10px); transform: translate(-50%, -8px); z-index: 40; }
+.toast.uppe.syns { transform: translate(-50%, 0); }
+/* a2: arken glider upp och ner med tonad bakgrund */
+.ark:not([hidden]) { animation: ark-tona .25s ease both; }
+.ark:not([hidden]) .ark-inner { animation: ark-upp .28s cubic-bezier(.2, .8, .2, 1) both; }
+.ark.stanger { animation: ark-tona-ut .22s ease both; }
+.ark.stanger .ark-inner { animation: ark-ner .22s ease-in both; }
+@keyframes ark-tona { from { background: rgba(0, 0, 0, 0); } }
+@keyframes ark-tona-ut { to { background: rgba(0, 0, 0, 0); } }
+@keyframes ark-upp { from { transform: translateY(100%); } }
+@keyframes ark-ner { to { transform: translateY(100%); } }
+/* a4: staplarna växer fram vid byten; a7: nya dygn ritas in ett i taget */
+.diagram svg.vaxer rect[class*="stapel"], .diagram svg.vaxer rect:not([class]), .diagram svg.vaxer rect[class=""] { transform-box: fill-box; transform-origin: 50% 100%; animation: vaxa .32s cubic-bezier(.2, .8, .2, 1) both; }
+.diagram svg.vaxer polygon, .diagram svg.vaxer polyline { animation: tona-in .35s ease both; }
+.diagram rect.ny-dygn { transform-box: fill-box; transform-origin: 50% 100%; animation: vaxa .45s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes vaxa { from { transform: scaleY(0); opacity: .2; } }
+@keyframes tona-in { from { opacity: 0; } }
+/* m2: dygnet som är öppet markeras, och handen visar att diagrammet går att trycka på */
+#oversikt-diagram { position: relative; }
+.diagram .dygn-markering { fill: var(--bla); opacity: .13; }
+.hand-tips { position: absolute; right: 6px; top: 18px; font-size: 12px; font-weight: 600; color: var(--text); background: var(--kort); border: 1px solid var(--linje); border-radius: 99px; padding: 4px 10px; pointer-events: none; animation: hand 1.6s ease-in-out infinite; }
+@keyframes hand { 50% { transform: translateY(-4px); } }
+/* p3: de låsta dygnen som randat fält i diagrammet, en låst rad i listan */
+.diagram .rand { fill: var(--svag); opacity: .28; }
+.diagram .last-falt { stroke: var(--linje); stroke-width: 1; }
+.diagram .last-text { font-size: 11px; font-weight: 800; fill: var(--text); }
+.diagram .last-under { font-size: 8.5px; fill: var(--svag); }
+.last-stapel { background: repeating-linear-gradient(45deg, var(--linje) 0 4px, transparent 4px 8px); }
+.dag.last .dag-pris small { color: var(--bla); font-weight: 600; }
+/* p4: antydan om det låsta */
+.antydan { display: block; width: 100%; text-align: left; margin: 6px 0 8px; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--bla); background: rgba(96, 165, 250, .08); color: var(--text); font-size: 13.5px; line-height: 1.35; }
+.antydan b { color: var(--bla); }
+/* a5: dygnet fälls ut och ihop */
+.dag-mer.fall { animation: falla .22s ease-out both; overflow: hidden; }
+.dag-mer.ihop { animation: falla-ihop .19s ease-in both; overflow: hidden; }
+@keyframes falla { from { max-height: 0; opacity: 0; } to { max-height: 320px; opacity: 1; } }
+@keyframes falla-ihop { from { max-height: 320px; opacity: 1; } to { max-height: 0; opacity: 0; } }
+/* a7: köpkortet fälls ihop */
+.kop-kort { transition: max-height .36s ease, opacity .3s ease, padding .36s ease, margin .36s ease; overflow: hidden; }
+.kop-kort.fall-ihop { max-height: 0 !important; opacity: 0; padding-top: 0; padding-bottom: 0; margin: 0; border-width: 0; }
+/* a8: sparmärket vänds och glöder; nytt färgtema i en egen ruta */
+.marke.vand { animation: vand .7s ease both; }
+@keyframes vand { 0% { transform: rotateY(90deg); } 60% { transform: rotateY(0); box-shadow: 0 0 0 3px rgba(96, 165, 250, .5), 0 0 22px rgba(96, 165, 250, .6); } 100% { box-shadow: none; } }
+.tema-inner { text-align: center; }
+.tema-prov { width: 64px; height: 64px; border-radius: 50%; margin: 4px auto 10px; box-shadow: 0 0 0 4px var(--kort), 0 0 0 6px var(--linje), 0 8px 28px rgba(0, 0, 0, .35); }
+/* a9: platshållare medan priserna hämtas, och dra för att uppdatera */
+.skelett { border-radius: 10px; background: linear-gradient(90deg, var(--linje) 0%, rgba(255, 255, 255, .06) 50%, var(--linje) 100%); background-size: 200% 100%; animation: skimmer 1.3s linear infinite; opacity: .7; }
+.skelett.rad { height: 44px; margin: 8px 0; }
+@keyframes skimmer { to { background-position: -200% 0; } }
+.dra { position: fixed; left: 50%; transform: translateX(-50%); top: calc(var(--topp) + 8px); z-index: 4; background: var(--kort); border: 1px solid var(--linje); color: var(--svag); border-radius: 99px; padding: 6px 14px; font-size: 13px; font-weight: 600; }
+/* m3: Idag i korthet */
+.korthet { border-color: rgba(34, 197, 94, .45); background: linear-gradient(160deg, rgba(34, 197, 94, .12), var(--kort)); }
+.korthet-lista { list-style: none; margin: 6px 0 0; padding: 0; font-size: 14px; }
+.korthet-lista li { padding: 6px 0; border-top: 1px solid var(--linje); }
+.korthet-lista li:first-child { border-top: 0; }
+.korthet .lank { min-height: 32px; font-size: 13px; }
+/* u4: notisfrågan efter första Bästa tid */
+.notis-kort { margin-top: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--bla); background: rgba(96, 165, 250, .1); }
+.notis-kort .liten { margin: 4px 0 0; }
+.nk-knappar { display: flex; gap: 8px; }
+.nk-knappar .knapp { margin-top: 10px; min-height: 44px; }
+/* u2: elområdena som stora knappar i guidens bubbla, «Hoppa över guiden» som länk */
+.guide .g-val { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 10px; }
+.guide .g-zon { display: flex; flex-direction: column; align-items: flex-start; min-height: 56px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--linje); background: var(--bg); text-align: left; }
+.guide .g-zon b { font-size: 15px; color: var(--bla); }
+.guide .g-zon span { font-size: 13px; font-weight: 600; }
+.guide .g-zon small { font-size: 11px; color: var(--svag); }
+.guide .g-zon.vald { border-color: var(--bla); }
+.guide .g-vetinte { grid-column: 1 / -1; justify-self: start; min-height: 32px; font-size: 13px; }
+.guide .g-knappar { justify-content: space-between; align-items: center; }
+.guide .g-hoppa { font-size: 13px; font-weight: 500; color: var(--svag); min-height: 36px; }
+/* a6: ringen och skivorna glider till nästa mål */
+.guide .g-skiva, .guide .g-ring { transition: left .3s ease, top .3s ease, width .3s ease, height .3s ease; }
+@media (prefers-reduced-motion: reduce) {
+  .ark:not([hidden]), .ark:not([hidden]) .ark-inner, .ark.stanger, .ark.stanger .ark-inner, .diagram svg.vaxer *, .diagram rect.ny-dygn,
+  .dag-mer.fall, .dag-mer.ihop, .marke.vand, .skelett, .hand-tips { animation: none !important; }
+  .toast, .guide .g-skiva, .guide .g-ring, .kop-kort, .valrad, #topp .laget { transition: none !important; }
+}

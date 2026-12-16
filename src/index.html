@@ -12,7 +12,7 @@
   <header id="topp">
     <div class="rad">
       <div class="namn">Elprisprognos</div>
-      <button id="installningar" class="ikonknapp" aria-label="Inställningar">⚙︎</button>
+      <button id="installningar" class="menyknapp" aria-label="Meny och inställningar">⚙︎ Meny</button>
     </div>
     <div class="rad valrad">
       <div class="seg" id="zoner" role="group" aria-label="Elområde">
@@ -34,8 +34,15 @@
     </button>
   </header>
 
+  <div id="dra" class="dra" hidden>↓ Dra för att uppdatera</div>
+
   <main id="lista">
-    <section id="nyheter" class="nyheter">
+    <!-- Idag i korthet (m3, 1.8): för den som kommer tillbaka – dagens billigaste timme, mot igår, och om prognosen ändrats -->
+    <section id="korthet" class="korthet" hidden>
+      <div class="korttopp"><h2>Idag i korthet</h2><button class="lank" id="korthet-stang">Stäng</button></div>
+      <ul id="korthet-lista" class="korthet-lista"></ul>
+    </section>
+    <section id="nyheter" class="nyheter" hidden>
       <b>Nytt i Elprisprognos</b>
       <p class="liten">Se vad tvätten, bastun eller elbilen kostar och när det är billigast. Samla tolv sparmärken och lås upp nya färgteman.</p>
       <div class="nyheter-knappar"><button class="knapp primar" id="nyheter-visa">Visa</button><button class="knapp" id="nyheter-stang">Stäng</button></div>
@@ -100,6 +107,12 @@
       </div>
       <div id="basta-diagram" class="diagram"></div>
       <div id="basta"></div>
+      <!-- notisfrågan efter första Bästa tid (u4, 1.8): appens egen fråga först, sedan iOS-frågan -->
+      <div id="notis-kort" class="notis-kort" hidden>
+        <b>🔔 Vill du veta när elen är billigast?</b>
+        <p class="liten">En notis vid dygnets billigaste timme och 15 minuter före den bästa tiden för din maskin. Du kan ändra det under Meny.</p>
+        <div class="nk-knappar"><button class="knapp primar" id="notis-ja">Ja, säg till</button><button class="knapp" id="notis-nej">Inte nu</button></div>
+      </div>
     </section>
 
     <section id="kostnad-kort">
@@ -126,9 +139,9 @@
       <div class="tr-val">
         <div class="seg smal" id="tr-zon"><button data-z="SE1">SE1</button><button data-z="SE2">SE2</button><button data-z="SE3">SE3</button><button data-z="SE4">SE4</button></div>
         <div class="seg smal" id="tr-h"><button data-h="1">Imorgon</button><button data-h="7">7 dygn</button><button data-h="10">10 dygn</button></div>
-        <div class="seg smal" id="tr-enhet"><button data-e="procent">%</button><button data-e="ore">öre</button></div>
       </div>
       <div class="trafftal"><b id="tr-procent">–</b><span id="tr-under"></span></div>
+      <button class="lank" id="tr-enhet">Visa i öre</button>
       <h3>Från första modellen till idag</h3>
       <div id="traning-diagram" class="diagram"></div>
       <p class="liten" id="traning-text"></p>
@@ -224,6 +237,17 @@
       <p class="liten" id="pv-validering"></p>
       <div id="pv-nyheter"></div>
       <button id="pv-stang" class="knapp primar">Stäng</button>
+    </div>
+  </div>
+
+  <!-- nytt färgtema upplåst (a8, 1.8) -->
+  <div id="tema-ark" class="ark" hidden>
+    <div class="ark-inner tema-inner">
+      <div class="tema-prov" id="tema-prov"></div>
+      <h2 id="tema-rubrik">Nytt färgtema</h2>
+      <p class="liten" id="tema-text"></p>
+      <button id="tema-prova" class="knapp primar">Prova</button>
+      <button id="tema-inte" class="knapp">Inte nu</button>
     </div>
   </div>
 

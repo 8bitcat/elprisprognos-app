@@ -143,7 +143,7 @@
 
   // Alla timmar från i dag och framåt i valt elområde: riktigt pris där det finns, annars prognosen (bara SE3,
   // p50 med band p10–p90). Riktiga priser per kvart sparas också, för priset just nu och dygnsdiagrammen.
-  function serie() {
+  function serie({ alla: utanLas = false } = {}) {
     const timmar = new Map(), kvartar = [];
     if (harPrognos()) {
       const s = prognosFor(), modell = s.huvudmodell.timme;
@@ -168,7 +168,7 @@
     const alla = [...timmar.values()].filter((r) => r.dag >= idag).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
     kvartar.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
     // köpen: prognosdygn längre fram än man låst upp visas inte (klara priser visas alltid)
-    const tak = synligaDygn(), lasta = new Set();
+    const tak = utanLas ? Infinity : synligaDygn(), lasta = new Set();
     const lista = alla.filter((r) => { if (r.riktigt || dagarFram(r.dag) <= tak) return true; lasta.add(r.dag); return false; });
     return { lista, kvartar, lasta: [...lasta] };
   }
@@ -200,6 +200,10 @@
   }
 
   // ---------- diagram ----------
+  // a4 (1.8): staplarna växer fram när man själv byter något (elområde, timmar, tid på dygnet, 7/alla dygn), men inte
+  // när priserna uppdateras i bakgrunden. a7: dygnen man just låst upp ritas in ett i taget.
+  let animera = false, nyaDygn = new Set();
+  function medAnimation(fn) { animera = !matchMedia('(prefers-reduced-motion: reduce)').matches; try { fn(); } finally { animera = false; } }
   function el(namn, attr = {}, text) { const e = document.createElementNS(NS, namn); for (const [k, v] of Object.entries(attr)) e.setAttribute(k, v); if (text !== undefined) e.textContent = text; return e; }
   function niceSteg(max) { for (const s of [10, 20, 25, 50, 100, 200, 250, 500]) if (max / s <= 5) return s; return 1000; }
   function yAxel(svg, { V, B, y, min, max }) {
@@ -222,14 +226,15 @@
     const y = (v) => H - U - ((v - min) / (max - min)) * (H - U - T);
     const t0 = Date.parse(rader[0].start) - rader[0].tim * 36e5, t1 = t0 + n * 864e5;
     const x = (t) => V + ((t - t0) / (t1 - t0)) * (B - V);
-    const svg = el('svg', { viewBox: `0 0 ${B} ${H}`, role: 'img', 'aria-label': etikett });
+    const svg = el('svg', { viewBox: `0 0 ${B} ${H}`, role: 'img', 'aria-label': etikett, class: animera ? 'vaxer' : '' });
     const G = { svg, x, y, B, H, V, U, T, t0, n, min, max };
     fore?.(G);
     yAxel(svg, { V, B, y, min, max });
     for (const r of rader) {
       const x0 = x(Date.parse(r.start)), x1 = x(Date.parse(r.slut));
       const s = stapel(r);
-      svg.append(el('rect', { class: s.klass || '', x: x0 + 0.25, width: Math.max(0.5, x1 - x0 - 0.5), y: y(Math.max(0, r.pris)), height: Math.max(0.5, Math.abs(y(0) - y(r.pris))), fill: s.fill }));
+      const ny = nyaDygn.has(r.dag), forsening = ny ? [...nyaDygn].sort().indexOf(r.dag) * 0.22 : 0;
+      svg.append(el('rect', { class: (s.klass || '') + (ny ? ' ny-dygn' : ''), x: x0 + 0.25, width: Math.max(0.5, x1 - x0 - 0.5), y: y(Math.max(0, r.pris)), height: Math.max(0.5, Math.abs(y(0) - y(r.pris))), fill: s.fill, ...(ny ? { style: `animation-delay:${forsening}s` } : {}) }));
     }
     dagar.forEach((d, i) => {
       const xa = x(t0 + i * 864e5), xb = x(t0 + (i + 1) * 864e5);
@@ -252,25 +257,36 @@
   // Översikten: klara priser fyllda, prognosen ljusare på en tonad bakgrund med texten «Prognos», och
   // felmarginalen (p10–p90: 8 av 10 timmar hamnar inom) som ett band med kanter, så att man ser hur den växer ju
   // längre fram det gäller (Carl 12-04: «lägg till uppe och nedre kanalerna så man ser felmarginalen»).
-  let oppen = las('oppen', null);
+  let oppen = las('oppen', null), nyOppnad = null;   // nyOppnad: dygnet man just tryckt fram (a5: fälls ut)
   function ritaOversikt(S) {
-    const { alla, dagar } = valdaDagar(S), n = dagar.length;
+    const { alla, dagar } = valdaDagar(S);
     $('#spann-alla').textContent = `${Math.max(alla.length, 1)} dygn`;
     $('#spann').hidden = alla.length <= 7;
     const rader = S.lista.filter((r) => dagar.includes(r.dag));
+    // p3 (1.8): de låsta dygnen syns i diagrammet som ett randat fält «🔒 6 dygn till», så att den som är ny ser att
+    // prognosen räcker längre än de gratis dygnen. I 7-dygnsvyn bara så många som ryms.
+    const lastaHar = (S.lasta || []).filter((d) => !dagar.includes(d));
+    const lastaI = spann === 7 ? lastaHar.slice(0, Math.max(0, 7 - dagar.length)) : lastaHar;
+    const dagarD = [...dagar, ...lastaI], n = dagarD.length;
     $('#oversikt-rubrik').textContent = harPrognos() ? `Elpriset ${n} dygn framåt` : `Elpriset i ${zon}`;
     $('#forklaring').querySelectorAll('.bara-prognos').forEach((e) => { e.hidden = !harPrognos(); });
     const mal = $('#oversikt-diagram'), info = $('#oversikt-info');
-    if (!rader.length) { mal.replaceChildren(); info.textContent = D.hamtad ? 'Inga priser än.' : 'Hämtar …'; return; }
+    if (!rader.length) {   // a9: grå platshållare medan priserna hämtas
+      if (D.hamtad) { mal.replaceChildren(); info.textContent = 'Inga priser än.'; } else { mal.innerHTML = '<div class="skelett" style="height:150px"></div>'; info.textContent = 'Hämtar priserna …'; }
+      return;
+    }
     const sn = medel(rader.map((r) => r.pris));
     const prog = rader.filter((r) => !r.riktigt && r.p10 != null && r.p90 != null);
     let svg, G, kant;
     // kant('p90') = punkterna för bandets överkant (trappsteg per timme), räknade i diagrammets skala
     const ritat = timDiagram({
-      rader, dagar, band: true, etikett: `Elpriset per timme ${n} dygn framåt`,
+      rader, dagar: dagarD, band: true, etikett: `Elpriset per timme ${n} dygn framåt`,
       stapel: (r) => ({ klass: r.riktigt ? 'stapel-klar' : 'stapel-prog', fill: farg(r.pris, sn) }),
-      fore: ({ svg: s0, x, y, B, H, U, V }) => {
+      fore: ({ svg: s0, x, y, B, H, U, V, t0 }) => {
         svg = s0;
+        // m2: dygnet som är öppet i listan markeras i diagrammet
+        const io = dagar.indexOf(oppen);
+        if (io >= 0) svg.append(el('rect', { class: 'dygn-markering', x: x(t0 + io * 864e5), y: 0, width: (B - V) / n, height: H - U, rx: 3 }));
         kant = (k) => prog.flatMap((r) => [Date.parse(r.start), Date.parse(r.slut)].map((t) => `${x(t).toFixed(1)},${y(r[k]).toFixed(1)}`));
         const forsta = rader.find((r) => !r.riktigt);
         const xp = forsta ? x(Date.parse(forsta.start)) : B;
@@ -283,23 +299,35 @@
         // felmarginalen: fyllningen bakom staplarna, kanterna ovanpå (efter)
         if (prog.length) svg.append(el('polygon', { class: 'felband', points: [...kant('p90'), ...kant('p10').reverse()].join(' ') }));
       },
-      efter: () => {
+      efter: ({ x, B, H, U, T, t0 }) => {
         if (prog.length) svg.append(el('polyline', { class: 'felkant', points: kant('p90').join(' ') }), el('polyline', { class: 'felkant', points: kant('p10').join(' ') }));
+        if (lastaI.length) {
+          const xa = x(t0 + dagar.length * 864e5), mitt = (xa + B) / 2, yy = (H - U + T) / 2;
+          const defs = el('defs'), pat = el('pattern', { id: 'rand-o', width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' });
+          pat.append(el('rect', { class: 'rand', width: 2.5, height: 6 })); defs.append(pat); svg.prepend(defs);
+          svg.append(el('rect', { class: 'last-falt', x: xa + 1, y: T - 2, width: B - xa - 1, height: H - U - T + 2, rx: 4, fill: 'url(#rand-o)' }));
+          svg.append(el('text', { class: 'last-text', x: mitt, y: yy, 'text-anchor': 'middle' }, `🔒 ${S.lasta.length} dygn till`));
+          if (B - xa > 70) svg.append(el('text', { class: 'last-under', x: mitt, y: yy + 13, 'text-anchor': 'middle' }, 'Tryck för att låsa upp'));
+        }
       },
     });
     ({ svg, G } = ritat);
-    // tryck på ett dygn i diagrammet = öppna det i listan
+    // tryck på ett dygn i diagrammet = öppna det i listan; på det randade fältet = köpet
     svg.addEventListener('click', (e) => {
       const r = svg.getBoundingClientRect(), xx = ((e.clientX - r.left) / r.width) * G.B;
       const i = Math.floor(((xx - G.V) / (G.B - G.V)) * n);
       if (i < 0 || i >= n) return;
-      oppen = dagar[i]; spara('oppen', oppen);
+      spara('diagramTryckt', true);
+      if (i >= dagar.length) { oppnaKop('diagram'); return; }
+      oppen = dagar[i]; spara('oppen', oppen); nyOppnad = oppen;
       ritaDagar(S); ritaOversikt(S);
       const rad = $(`.dag[data-d="${oppen}"]`);
       if (rad) window.scrollTo({ top: rad.getBoundingClientRect().top + window.scrollY - toppHojd() - annonsHojd() - 12, behavior: 'smooth' });
       betygOgonblick('diagram'); S8('dag_oppnad');
     });
     mal.replaceChildren(svg);
+    // m2: första gången visar en liten hand att diagrammet går att trycka på
+    if (!las('diagramTryckt', false)) mal.insertAdjacentHTML('beforeend', '<div class="hand-tips" aria-hidden="true">👆 Tryck på ett dygn</div>');
 
     const per = dagar.map((d) => ({ d, s: medel(rader.filter((r) => r.dag === d).map((r) => r.pris)) }));
     const bil = per.reduce((a, p) => (p.s < a.s ? p : a)), dyr = per.reduce((a, p) => (p.s > a.s ? p : a));
@@ -307,6 +335,7 @@
       ? `Billigaste dygnet: <b>${dagOrd(bil.d)}</b>, snitt ${ore(bil.s)} öre. Dyraste: <b>${dagOrd(dyr.d)}</b>, ${ore(dyr.s)} öre. Tryck på ett dygn för timmarna.`
       : `Prognosen för ${zon} är inte klar än. Här visas de klara priserna för idag${dagar.length > 1 ? ' och imorgon' : ''}; morgondagens kommer runt kl 13.`;
     info.insertAdjacentHTML('beforeend', kopRad(S));
+    nyaDygn = new Set();
   }
 
   // ett dygn: staplar (riktiga priser per kvart) eller linje med band (prognos per timme)
@@ -317,7 +346,7 @@
     const y = (v) => H - U - ((v - min) / (max - min)) * (H - U - 6);
     const dygnStart = Date.parse((staplar[0] || prognos[0])?.start);
     const x = (t) => V + ((t - dygnStart) / 864e5) * (B - V);
-    const svg = el('svg', { viewBox: `0 0 ${B} ${H}`, role: 'img' });
+    const svg = el('svg', { viewBox: `0 0 ${B} ${H}`, role: 'img', class: animera ? 'vaxer' : '' });
     yAxel(svg, { V, B, y, min, max });
     for (const t of [0, 6, 12, 18]) svg.append(el('text', { class: 'axel', x: x(dygnStart + t * 36e5), y: H - 3, 'text-anchor': 'start' }, hh(t)));
     if (staplar.length) {
@@ -346,9 +375,11 @@
       const tim = S.lista.filter((r) => r.dag === d);
       return { d, tim, snitt: medel(tim.map((r) => r.pris)), min: Math.min(...tim.map((r) => r.pris)), max: Math.max(...tim.map((r) => r.pris)), riktigt: tim.every((r) => r.riktigt), h: Math.max(...tim.map((r) => r.h || 0)) };
     });
+    if (!per.length && !D.hamtad) { $('#dagar').innerHTML = '<div class="skelett rad"></div>'.repeat(4); return; }   // a9
     const tak = Math.max(0.3, ...per.map((p) => p.max));
     const total = medel(per.map((p) => p.snitt));
     const fel = felPerH();
+    const L = S.lasta || [];
     $('#dagar').innerHTML = per.map((p) => {
       const pos = (v) => Math.max(0, Math.min(100, (v / tak) * 100));
       const f = fel[p.h];
@@ -357,11 +388,15 @@
         <span class="dag-namn">${k <= 1 ? dagOrd(p.d) : `Om ${k} dagar`}<small>${vd(p.d)} ${datum.format(middag(p.d)).replace(/\.$/, '')}</small></span>
         <span class="stapel"><i style="left:${pos(p.min)}%;right:${100 - pos(p.max)}%;background:${farg(p.snitt, total)}"></i><b style="left:${pos(p.snitt)}%;background:${farg(p.snitt, total)}"></b></span>
         <span class="dag-pris">${ore(p.snitt)}<small>${p.riktigt ? 'klart pris' : f ? 'prognos ± ' + f + ' öre' : 'prognos'}</small></span>
-      </button>${oppen === p.d ? '<div class="dag-mer"><div class="diagram"></div><p class="liten"></p></div>' : ''}</div>`;
-    }).join('') + (S.lasta || []).map((d) => `<div class="dag last"><button class="dag-rad" data-kop="1">
-        <span class="dag-namn">Om ${dagarFram(d)} dagar<small>${vd(d)} ${datum.format(middag(d)).replace(/\.$/, '')}</small></span>
-        <span class="stapel"></span>
-        <span class="dag-pris">🔒<small>Lås upp</small></span></button></div>`).join('');
+      </button>${oppen === p.d ? `<div class="dag-mer${nyOppnad === p.d ? ' fall' : ''}"><div class="diagram"></div><p class="liten"></p></div>` : ''}</div>`;
+    }).join('') + (L.length ? (() => {   // u3/p3 (1.8): en låst rad för alla låsta dygn i stället för en per dygn
+      const a = dagarFram(L[0]), b = dagarFram(L[L.length - 1]), kort = (d) => `${vd(d)} ${datum.format(middag(d)).replace(/\.$/, '')}`;
+      return `<div class="dag last"><button class="dag-rad" data-kop="1">
+        <span class="dag-namn">Om ${a === b ? a : `${a}–${b}`} dagar<small>${kort(L[0])}${a === b ? '' : ' – ' + kort(L[L.length - 1])}</small></span>
+        <span class="stapel last-stapel"></span>
+        <span class="dag-pris">🔒<small>${L.length} dygn · lås upp</small></span></button></div>`;
+    })() : '');
+    nyOppnad = null;
     const o = per.find((p) => p.d === oppen);
     if (o) {
       const box = $(`.dag[data-d="${o.d}"] .dag-mer`);
@@ -381,10 +416,10 @@
     8: 'Till exempel att ladda elbilen full över natten.',
   };
   // fönstren för vald längd och tid på dygnet: { fram, nuF, perDag (dygnets billigaste start), basta } eller { fel }
-  function bastaFonster(S, L = langd, pk = period) {
+  function bastaFonster(S, L = langd, pk = period, allaDygn = false) {
     const timStart = new Date(); timStart.setMinutes(0, 0, 0);
     // samma dygn som översikten (7 eller alla), så att förslaget och diagrammet stämmer med det man ser ovanför
-    const { dagar } = valdaDagar(S);
+    const dagar = allaDygn ? [...new Set(S.lista.map((r) => r.dag))] : valdaDagar(S).dagar;
     const fram = S.lista.filter((r) => Date.parse(r.slut) > timStart.getTime() && dagar.includes(r.dag));
     const P = PERIODER[pk];
     if (fram.length < L) return { fel: 'Inte tillräckligt med priser än.' };
@@ -403,6 +438,16 @@
     for (const f of fonster) { const d = f.start.dag; if (!perDag.has(d) || f.pris < perDag.get(d).pris) perDag.set(d, f); }
     return { fram, dagar, nuF, perDag, basta: fonster.reduce((a, f) => (f.pris < a.pris ? f : a)) };
   }
+  // p4 (1.8): finns en billigare start bland de låsta dygnen? Prognosen ligger redan i telefonen, så appen vet svaret
+  // men säger bara hur mycket billigare och hur långt bort – inte när. { ore, kr (för M), dagar } eller null.
+  function lastAntydan(S, L, pk, basta, M = null) {
+    if (!S.lasta?.length || !lasPa() || !basta) return null;
+    const A = bastaFonster(serie({ alla: true }), L, pk, true);
+    if (A.fel || !S.lasta.includes(A.basta.start.dag)) return null;
+    const skillnad = ore(basta.pris) - ore(A.basta.pris);
+    if (skillnad < 5) return null;
+    return { ore: skillnad, kr: M ? (skillnad * M.kwh) / 100 : 0, dagar: dagarFram(A.basta.start.dag) };
+  }
   function ritaBasta(S) {
     $('#langd-exempel').textContent = EXEMPEL[langd] || '';
     const L = langd, ut = $('#basta'), mal = $('#basta-diagram'), P = PERIODER[period];
@@ -417,7 +462,10 @@
       return `<div class="basta${topp ? ' topp' : ''}"><div class="nar">${topp ? '<small>Billigast</small>' : ''}${dagOrd(f.start.dag)} kl ${hh(f.start.tim)}–${hh((f.slut.tim + 1) % 24)}</div>`
         + `<div class="pris">${ore(f.pris)}<small> öre</small></div><div class="vad">${vad}</div></div>`;
     };
-    ut.innerHTML = rad(basta, true) + [...perDag.values()].filter((f) => f !== basta).map((f) => rad(f, false)).join('');
+    const antyd = lastAntydan(S, L, period, basta);
+    ut.innerHTML = rad(basta, true) + (antyd ? `<button class="antydan" data-kop="basta">🔒 En start som är <b>${antyd.ore} öre/kWh billigare</b> finns om ${antyd.dagar} dagar – lås upp och se</button>` : '')
+      + [...perDag.values()].filter((f) => f !== basta).map((f) => rad(f, false)).join('');
+    ritaNotisKort();
 
     // Diagrammet (Carl 12-04: «se elpriset 7 dagar framåt men allt är grått utom de timmar du föreslår»):
     // alla timmar grå, dygnets bästa start ljusgrön och den billigaste av alla grön med en etikett ovanför.
@@ -480,7 +528,9 @@
     const kost = (f) => (ore(f.pris) * M.kwh) / 100;
     const nu = kost(B.nuF), bast = kost(B.basta), spar = nu - bast;
     const nar = `${dagOrd(B.basta.start.dag)} kl ${hh(B.basta.start.tim)}–${hh((B.basta.slut.tim + 1) % 24)}`;
-    const mer = S.lasta?.length && lasPa() ? `<button class="lank" data-kop="1">🔒 ${S.lasta.length} dygn till kan vara billigare – lås upp prognosen</button>` : '';
+    const antyd = lastAntydan(S, M.t, 'alla', B.basta, M);
+    const mer = antyd && antyd.kr >= 0.5 ? `<button class="antydan" data-kop="kostnad">🔒 Du kan spara <b>${kr(antyd.kr)} till</b> om ${antyd.dagar} dagar – lås upp och se</button>`
+      : S.lasta?.length && lasPa() ? `<button class="lank" data-kop="kostnad">🔒 ${S.lasta.length} dygn till kan vara billigare – lås upp prognosen</button>` : '';
     ut.innerHTML = `<div class="kostnad-rad"><div><small>Starta nu</small><b>${kr(nu)}</b></div><div class="bast"><small>Billigast: ${nar}</small><b>${kr(bast)}</b></div></div>`
       + `<p class="liten">${M.ikon} ${esc(M.namn)}: ${String(+M.kwh.toFixed(1)).replace('.', ',')} kWh på ${M.t} ${M.t === 1 ? 'timme' : 'timmar'}, spotpris i ${zon} ${moms ? 'inkl.' : 'exkl.'} moms, utan nätavgift och energiskatt.`
       + (spar >= 0.01 ? ` Du sparar <b>${kr(spar)}</b> per gång${B.basta.riktigt ? '' : ' enligt prognosen'}, ungefär <b>${kr(spar * 52)}</b> om året med en körning i veckan.` : ' Just nu är det lika billigt att starta direkt.')
@@ -522,23 +572,50 @@
     if (T && T.id !== 'bla') document.documentElement.style.setProperty('--bla', T.farg);
     else document.documentElement.style.removeProperty('--bla');
   }
-  let toastTimer = null;
-  function toast(t) {
-    const e = $('#toast'); e.textContent = t; e.hidden = false;
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => { e.hidden = true; }, 3500);
+  // Lappen (a3 + u6, 1.8): tonar in och ut, och ligger överst på skärmen när ett ark är öppet, så att den aldrig
+  // täcker arkens «Stäng» och «Klar» (apprapporten 16 dec).
+  let toastTimer = null, toastBort = null;
+  function toast(t, ms = 3500) {
+    const e = $('#toast'); e.textContent = t;
+    e.classList.toggle('uppe', !!document.querySelector('.ark:not([hidden])') || !!guideEl);
+    clearTimeout(toastBort); e.hidden = false;
+    requestAnimationFrame(() => e.classList.add('syns'));
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { e.classList.remove('syns'); toastBort = setTimeout(() => { e.hidden = true; }, 220); }, ms);
+  }
+  // Arken (a2, 1.8): glider upp med tonad bakgrund när de öppnas (CSS) och ner när de stängs
+  function visaArk(a) { if (!a.hidden && !a.classList.contains('stanger')) return; a.classList.remove('stanger'); a.hidden = false; $('#toast').classList.add('uppe'); }
+  function stangArk(a) {
+    if (a.hidden || a.classList.contains('stanger')) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { a.hidden = true; return; }
+    a.classList.add('stanger');
+    setTimeout(() => { if (a.classList.contains('stanger')) { a.hidden = true; a.classList.remove('stanger'); } }, 230);
   }
   function marke(id) {
     if (tagna[id] || !MARKEN.some((m) => m.id === id)) return;
     tagna[id] = new Date().toISOString().slice(0, 10); spara('marken', tagna);
-    const m = MARKEN.find((x) => x.id === id), n = antalMarken(), T = TEMAN.find((t) => t.kravs === n);
+    const m = MARKEN.find((x) => x.id === id), n = antalMarken(), T = TEMAN.find((t) => t.kravs === n && !t.jul);
     S8('marke_' + id);
-    toast(`${m.ikon} Nytt sparmärke: ${m.namn}${T ? ` – färgtemat ${T.namn} är upplåst` : ''}`);
+    nyttMarke = id;
+    toast(`${m.ikon} Nytt sparmärke: ${m.namn}`);
     ritaMarken();
+    if (T && T.kravs > 0) setTimeout(() => nyttTema(T, `Du har ${n} sparmärken, så färgtemat ${T.namn} är ditt.`), 1200);
   }
+  // nytt färgtema upplåst (a8): en egen ruta med «Prova» i stället för en rad i lappen
+  function nyttTema(T, text) {
+    if (guideEl || document.querySelector('.ark:not([hidden])')) { setTimeout(() => nyttTema(T, text), 4000); return; }
+    $('#tema-prov').style.background = T.farg;
+    $('#tema-rubrik').textContent = `Nytt färgtema: ${T.namn}`;
+    $('#tema-text').textContent = text;
+    $('#tema-prova').dataset.tema = T.id;
+    visaArk($('#tema-ark'));
+    S8('tema_ruta');
+  }
+  let nyttMarke = null;
   function ritaMarken() {
     const n = antalMarken();
     $('#marken-antal').textContent = `${n} av ${MARKEN.length}`;
-    $('#marken').innerHTML = MARKEN.map((m) => `<div class="marke${tagna[m.id] ? ' tagen' : ''}"><span>${tagna[m.id] ? m.ikon : '🔒'}</span><b>${esc(m.namn)}</b><small>${esc(m.hur)}</small></div>`).join('');
+    $('#marken').innerHTML = MARKEN.map((m) => `<div class="marke${tagna[m.id] ? ' tagen' : ''}${m.id === nyttMarke ? ' vand' : ''}"><span>${tagna[m.id] ? m.ikon : '🔒'}</span><b>${esc(m.namn)}</b><small>${esc(m.hur)}</small></div>`).join('');
+    nyttMarke = null;
     $('#teman').innerHTML = TEMAN.map((t) => {
       const oppet = temaOppet(t);
       if (t.jul && !oppet && !julPagar()) return '';
@@ -595,10 +672,12 @@
     // raden står alltid kvar (samma höjd), så att reklamen under huvudet aldrig hamnar över den
     const P = D.paverkan;
     if (!P?.faktorer?.length) { $('#laget-faktorer').textContent = D.hamtad ? 'Läget: inte tillgängligt just nu' : 'Läget hämtas …'; $('#laget-varning').textContent = ''; return; }
-    $('#laget-faktorer').innerHTML = P.faktorer.map((f) => `<span class="fk"><span class="ik">${esc(f.ikon)}</span>${esc(f.kort)}<i class="prick ${esc(f.niva)}"></i></span>`).join('');
-    const v = $('#laget-varning');
-    v.className = 'varning ' + (P.antal_upp ? P.samlat : 'positiv');
-    v.textContent = P.antal_upp ? `⚠ ${P.antal_upp} ›` : '✓ ›';
+    // u1 (1.8): «⚠ 3 ›» sa inte vad siffran betydde – nu står det i klartext vad som höjer priset
+    const upp = P.faktorer.filter((f) => ['mycket', 'stor', 'viss'].includes(f.niva));
+    $('#laget-faktorer').innerHTML = upp.length
+      ? `<span class="lg-antal ${esc(P.samlat || 'viss')}">⚠ ${upp.length} höjer priset</span><span class="lg-namn">${upp.map((f) => `${esc(f.ikon)} ${esc(f.namn)}<i class="prick ${esc(f.niva)}"></i>`).join(' · ')}</span><span class="lg-pil">›</span>`
+      : '<span class="lg-antal positiv">✓ Inget ovanligt höjer priset</span><span class="lg-namn"></span><span class="lg-pil">›</span>';
+    $('#laget-varning').textContent = '';
   }
   function ritaPaverkan() {
     const P = D.paverkan;
@@ -650,7 +729,8 @@
     const iOre = trEnhet === 'ore' && (egen || Zs?.resa_ore?.length);
     document.querySelectorAll('#tr-zon [data-z]').forEach((b) => b.classList.toggle('vald', b.dataset.z === z));
     document.querySelectorAll('#tr-h [data-h]').forEach((b) => b.classList.toggle('vald', +b.dataset.h === n));
-    document.querySelectorAll('#tr-enhet [data-e]').forEach((b) => b.classList.toggle('vald', b.dataset.e === (iOre ? 'ore' : 'procent')));
+    $('#tr-enhet').textContent = iOre ? 'Visa i procent' : 'Visa i öre';
+    $('#tr-enhet').hidden = !(egen || Zs?.resa_ore?.length);
     const nar = n === 1 ? 'för imorgon' : `i snitt ${n} dygn framåt`;
     const datumText = (d) => datum.format(middag(d)).replace(/\.$/, '');
     const period = (P) => `${MAN[+P.fran.slice(5, 7) - 1]} ${P.fran.slice(0, 4)}–${MAN[+P.till.slice(5, 7) - 1]} ${P.till.slice(0, 4)}`;
@@ -723,18 +803,18 @@
       if (vara.length) await N.cancel({ notifications: vara });
       if (!NOTISER.some((k) => notis[k])) return;
       const nu = Date.now(), ut = [], idag = sthlm().dag;
-      const lagg = (id, title, body, at) => { if (at.getTime() > nu + 30e3) ut.push({ id, title, body, schedule: { at } }); };
+      const lagg = (id, title, body, at, extra = {}) => { if (at.getTime() > nu + 30e3) ut.push({ id, title, body, schedule: { at }, extra }); };   // extra.mal: vart trycket leder (m4)
       // kom tillbaka (1.6): planeras om vid varje start, så den kommer bara om appen inte öppnats på åtta dagar –
       // då har de vanliga notiserna tagit slut, eftersom de bara planeras en vecka framåt
-      if (!pushAktiv()) lagg(7950, 'Vad kostar tvätten den här veckan?', 'Elprisprognos visar nu vad tvätt, bastu och elbil kostar och när det är billigast. Öppna appen så planeras veckans notiser.', klockan(plusDag(idag, 8), 18));
+      if (!pushAktiv()) lagg(7950, 'Vad kostar tvätten den här veckan?', 'Elprisprognos visar nu vad tvätt, bastu och elbil kostar och när det är billigast. Öppna appen så planeras veckans notiser.', klockan(plusDag(idag, 8), 18), { mal: 'kostnad' });
       // dygnets lägsta och högsta timme (klara priser)
       const klara = [...new Set(S.lista.filter((r) => r.riktigt).map((r) => r.dag))];
       klara.forEach((d, i) => {
         const tim = S.lista.filter((r) => r.riktigt && r.dag === d);
         if (tim.length < 20) return;
         const bil = tim.reduce((a, r) => (r.pris < a.pris ? r : a)), dyr = tim.reduce((a, r) => (r.pris > a.pris ? r : a));
-        if (notis.lag) lagg(7000 + i * 2, 'Elpriset är som lägst nu', `${ore(bil.pris)} öre/kWh i ${zon} till kl ${hh((bil.tim + 1) % 24)}. Dags för tvätt, disk eller laddning.`, new Date(Date.parse(bil.start)));
-        if (notis.hog) lagg(7001 + i * 2, 'Elpriset är som högst nu', `${ore(dyr.pris)} öre/kWh i ${zon} till kl ${hh((dyr.tim + 1) % 24)}. Vänta med det som drar mycket el.`, new Date(Date.parse(dyr.start)));
+        if (notis.lag) lagg(7000 + i * 2, 'Elpriset är som lägst nu', `${ore(bil.pris)} öre/kWh i ${zon} till kl ${hh((bil.tim + 1) % 24)}. Dags för tvätt, disk eller laddning.`, new Date(Date.parse(bil.start)), { mal: 'dag', dag: d });
+        if (notis.hog) lagg(7001 + i * 2, 'Elpriset är som högst nu', `${ore(dyr.pris)} öre/kWh i ${zon} till kl ${hh((dyr.tim + 1) % 24)}. Vänta med det som drar mycket el.`, new Date(Date.parse(dyr.start)), { mal: 'dag', dag: d });
       });
       // billig och dyr dag på väg: dygnets snitt mot snittet för alla dygn framåt, kl 18 två dagar före
       const dygn = [...new Set(S.lista.map((r) => r.dag))].map((d) => ({ d, k: dagarFram(d), s: medel(S.lista.filter((r) => r.dag === d).map((r) => r.pris)), riktigt: S.lista.filter((r) => r.dag === d).every((r) => r.riktigt) }));
@@ -744,8 +824,8 @@
         if (x.k < 2 || x.riktigt) continue;
         // texten läses två dagar före dygnet: veckodag och datum, inte «om N dagar»
         const nar = klockan(plusDag(x.d, -2), 18), namn = `${vd(x.d)}dag ${datum.format(middag(x.d)).replace(/\.$/, '')}`;
-        if (notis.billig && x.s < ref * 0.75) lagg(7100 + x.k, `Billig el på väg: ${namn}`, `Vår prognos för ${zon}: snitt ${ore(x.s)} öre/kWh på ${namn}, mot ${ore(ref)} öre i snitt de närmaste dygnen. Spara tvätt och laddning till dess.`, nar);
-        if (notis.dyr && x.s > ref * 1.3) lagg(7200 + x.k, `Dyr el på väg: ${namn}`, `Vår prognos för ${zon}: snitt ${ore(x.s)} öre/kWh på ${namn}, mot ${ore(ref)} öre i snitt de närmaste dygnen.${orsak ? ` ${orsak}.` : ''}`, nar);
+        if (notis.billig && x.s < ref * 0.75) lagg(7100 + x.k, `Billig el på väg: ${namn}`, `Vår prognos för ${zon}: snitt ${ore(x.s)} öre/kWh på ${namn}, mot ${ore(ref)} öre i snitt de närmaste dygnen. Spara tvätt och laddning till dess.`, nar, { mal: 'dag', dag: x.d });
+        if (notis.dyr && x.s > ref * 1.3) lagg(7200 + x.k, `Dyr el på väg: ${namn}`, `Vår prognos för ${zon}: snitt ${ore(x.s)} öre/kWh på ${namn}, mot ${ore(ref)} öre i snitt de närmaste dygnen.${orsak ? ` ${orsak}.` : ''}`, nar, { mal: 'dag', dag: x.d });
       }
       // morgondagens priser klara: kl 13.30 varje dag, med vad prognosen sa för dygnet efter
       if (notis.morgon && !pushAktiv()) {   // med servernotiser kommer den från servern, med de riktiga priserna
@@ -754,7 +834,7 @@
           if (i === 0 && D.priser?.[zon]?.[dEfter]?.length) continue;   // redan klara idag
           const tim = S.lista.filter((r) => r.dag === dEfter && !r.riktigt);
           const sa = tim.length >= 20 ? ` Vår prognos sa snitt ${ore(medel(tim.map((r) => r.pris)))} öre/kWh.` : '';
-          lagg(7400 + i, 'Morgondagens elpriser är klara', `Se timmarna för ${zon} och när det är billigast att köra.${sa}`, klockan(d, 13, 30));
+          lagg(7400 + i, 'Morgondagens elpriser är klara', `Se timmarna för ${zon} och när det är billigast att köra.${sa}`, klockan(d, 13, 30), { mal: 'dag', dag: dEfter });
         }
       }
       // bästa tiden för min maskin: 15 min före dygnets billigaste start; mitt i natten (22–07) i stället kl 21.30 kvällen före
@@ -774,12 +854,29 @@
             const at = natt ? klockan(t.tim >= 22 ? t.dag : plusDag(t.dag, -1), 21, 30) : new Date(start - 15 * 6e4);
             const nar = `kl ${hh(f.start.tim)}–${hh((f.slut.tim + 1) % 24)}`;
             lagg(7300 + Math.max(0, dagarFram(f.start.dag)), natt ? `Billigast i natt ${nar}` : `Billigast om 15 minuter, ${nar}`,
-              `${langd} ${langd === 1 ? 'timme' : 'timmar'} för ${ore(f.pris)} öre/kWh i ${zon}${f.riktigt ? '' : ' (prognos)'}. ${EXEMPEL[langd] || ''}`.trim(), at);
+              `${langd} ${langd === 1 ? 'timme' : 'timmar'} för ${ore(f.pris)} öre/kWh i ${zon}${f.riktigt ? '' : ' (prognos)'}. ${EXEMPEL[langd] || ''}`.trim(), at, { mal: 'basta' });
           }
         }
       }
       if (ut.length) await N.schedule({ notifications: ut.slice(0, 60) });
     } catch (e) { console.warn('notiser:', e?.message || e); }
+  }
+  // Notisfrågan efter första Bästa tid (u4, 1.8; RETENTION.md regel 1): appens egen fråga i appens stil, och först
+  // på «Ja» kommer iOS-frågan. «Inte nu» frågar igen tidigast om 14 dagar. Bara i appen (lokala notiser finns).
+  function ritaNotisKort() {
+    const k = $('#notis-kort'), svar = las('notisKortSvar', null);
+    const visa = !!LN() && las('bastaProvad', false) && !NOTISER.some((n) => notis[n]) && svar !== 'ja' && !(svar && Date.now() - svar < 14 * 864e5);
+    k.hidden = !visa;
+    if (visa && !k.dataset.sett) { k.dataset.sett = '1'; S8('notiskort_visad'); }
+  }
+  async function notisKortJa() {
+    spara('notisKortSvar', 'ja'); S8('notiskort_ja');
+    $('#notis-kort').hidden = true;
+    const lag = $('#notis-lag');
+    lag.checked = true; await slaPaNotis(lag, 'lag');
+    if (!lag.checked) { toast('Notiserna är avstängda för appen. Slå på dem i iPhones Inställningar → Notiser → Elprisprognos.', 6000); return; }
+    const m = $('#notis-maskin'); m.checked = true; await slaPaNotis(m, 'maskin');
+    toast('🔔 Klart! Du får en notis när elen är billigast. Fler notiser finns under Meny.', 4500);
   }
   async function slaPaNotis(ruta, nyckel) {
     const N = LN(), info = $('#notis-info');
@@ -800,6 +897,7 @@
     if (ruta.checked) marke('notis');
     planeraNotiser(serie());
     pushSynk();
+    ritaNotisKort();
   }
 
   // ---------- servernotiser (grundregel 5 + bonus 15, 1.3) ----------
@@ -831,7 +929,7 @@
         pushLyssnar = true;
         await P.addListener('registration', (t) => { if (t?.value) { pushKod = t.value; spara('pushKod', pushKod); pushSkicka(); } });
         await P.addListener('registrationError', (e) => console.warn('push:', e?.error || e));
-        await P.addListener('pushNotificationActionPerformed', () => S8('notis_oppnad'));
+        await P.addListener('pushNotificationActionPerformed', (a) => { S8('notis_oppnad'); const typ = a?.notification?.data?.typ; gaTill(typ === 'morgon' ? { mal: 'dag', dag: plusDag(sthlm().dag, 1) } : typ === 'larm' ? { mal: 'topp' } : null); });
       }
       await P.register();
     } catch (e) { console.warn('push:', e?.message || e); }
@@ -884,6 +982,7 @@
   function rita() {
     const S = serie();
     ritaVal(); ritaNu(S); ritaLaget(); ritaOversikt(S); ritaDagar(S); ritaBasta(S); ritaKostnad(S); ritaMarken(); ritaTraning(); ritaOm(); ritaZonSakerhet(); ritaKop(); ritaJul();
+    ritaKorthet(); if (D.hamtad) sparaBesok();
     planeraNotiser(S);
     const u = (prognosFor() || D.senaste?.SE3)?.utfardad;
     $('#uppdaterad').textContent = (u ? `Senaste prognosen gjordes ${datum.format(middag(u.slice(0, 10))).replace(/\.$/, '')} kl ${u.slice(11, 16)}. ` : '')
@@ -981,7 +1080,8 @@
     if (!lasPa() || niva() >= 10) return '';
     if (annonsAktiv() && provKvar() <= 0) return ` <span class="liten-rad">Hela prognosen är upplåst till kl ${klock(annonsTill)}.</span>`;
     if (julGavaAktiv() && provKvar() <= 0) return ' <span class="liten-rad">🎁 Julgåvan: hela prognosen är upplåst till midnatt.</span>';
-    if (S.lasta?.length) return `<button class="knapp primar las-upp" data-kop="1">🔒 ${S.lasta.length} dygn till är låsta${billigast() ? ` – lås upp från ${billigast()}` : ''}</button>`;
+    if (S.lasta?.length && kopKortSyns()) return '';   // p3: köpkortet direkt under ersätter knappen
+    if (S.lasta?.length) return `<button class="knapp primar las-upp" data-kop="knapp">🔒 ${S.lasta.length} dygn till är låsta${billigast() ? ` – lås upp från ${billigast()}` : ''}</button>`;
     const k = provKvar();
     return k > 0 ? ` <span class="liten-rad">Hela prognosen är gratis i ${k} ${k === 1 ? 'dag' : 'dagar'} till.</span>` : '';
   }
@@ -1004,6 +1104,9 @@
     const r = await P.getPurchases({ productType: 'inapp', onlyCurrentEntitlements: true });
     let n = 0;
     for (const tx of r?.purchases || []) { const k = KOP.find((x) => x.sku === tx?.productIdentifier); if (k && !tx.revocationDate) n = Math.max(n, k.niva); }
+    // p1: ett köp som syns hos Apple men inte kom in via kopa() (purchaseProduct kastade fel eller svarade aldrig)
+    if (n > kopt.niva && !aterstall && !kopPagar) S8('kop_ny_' + n);
+    if (n > kopt.niva) { const f = synligaSet(); kopt = { niva: n }; spara('kopt', kopt); firaKop(f, n); return n; }
     sattNiva(n);
     return n;
   }
@@ -1012,20 +1115,46 @@
     const P = butik();
     if (!P || !k) return;
     kopStatus('Öppnar App Store …');
+    S8('kop_tryckt_' + k.niva); kopPagar = true;
     try {
       await P.purchaseProduct({ productIdentifier: k.sku, productType: 'inapp', quantity: 1 });
-      sattNiva(Math.max(kopt.niva, k.niva));
       S8('kop'); S8('kop_' + k.niva);
-      kopStatus(`Tack! Nu ser du prognosen ${k.niva} dygn framåt.`);
+      if (k.niva > kopt.niva) { const f = synligaSet(); kopt = { niva: k.niva }; spara('kopt', kopt); firaKop(f, k.niva); } else ritaKop();
+      kopStatus(tackText());
     } catch (e) {
       const m = String(e?.message || e || '');
+      S8(/pending|deferred/i.test(m) ? 'kop_vantar' : /cancel/i.test(m) ? 'kop_avbrutet' : 'kop_fel');
       kopStatus(/pending|deferred/i.test(m) ? 'Köpet väntar på godkännande och kommer in när det är klart.' : /cancel/i.test(m) ? '' : 'Köpet gick inte igenom. Försök igen om en stund.');
-    }
+      // köpet kan ha gått igenom ändå (nätet, StoreKit): fråga Apple vad kontot äger
+      setTimeout(() => { lasKopen().catch(() => {}); }, 2500);
+    } finally { kopPagar = false; }
+  }
+  let kopPagar = false;
+  // p2: säg vad man faktiskt ser – prognosen räcker upp till 10 dygn från morgonens körning, så på kvällen kan det
+  // vara 9 dygn framåt. Tacket säger till och med vilket datum.
+  function tackText() {
+    const S = serie(), sista = S.lista.length ? S.lista[S.lista.length - 1].dag : null;
+    return sista ? `Tack! Nu ser du prognosen till och med ${vd(sista)} ${datum.format(middag(sista)).replace(/\.$/, '')}, ${dagarFram(sista)} dygn framåt.` : 'Tack! Prognosen är upplåst.';
+  }
+  // a7: köpkortet fälls ihop och de nya dygnen ritas in i diagrammet ett i taget
+  const synligaSet = () => new Set(serie().lista.map((r) => r.dag));
+  function firaKop(fore, till) {
+    const kort = $('#kop-kort');
+    if (!kort.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) { kort.style.maxHeight = kort.scrollHeight + 'px'; requestAnimationFrame(() => kort.classList.add('fall-ihop')); }
+    setTimeout(() => {
+      kort.classList.remove('fall-ihop'); kort.style.maxHeight = '';
+      const S = serie({ alla: true });
+      nyaDygn = new Set(S.lista.map((r) => r.dag).filter((d) => !fore.has(d) && dagarFram(d) <= (till >= 10 ? 99 : till)));
+      medAnimation(() => rita());
+      ritaKop();
+      stangArk($('#kop-ark'));
+      setTimeout(() => toast(tackText(), 5000), 300);
+    }, 380);
   }
   // köpen man kan göra från nivån man har (4/7/10 dygn eller uppgraderingar), lägst först
   const kopVal = () => KOP.filter((x) => x.fran === niva() && x.niva > niva() && butikPriser?.[x.sku]);
   const billigast = () => (kopPa() ? butikPriser[kopVal()[0]?.sku] || '' : '');
-  const kopKnapp = (x, n) => `<button class="knapp kop-knapp${x.niva === 10 ? ' primar' : ''}" data-sku="${x.sku}"><span>${n ? `Uppgradera till ${x.niva} dygn` : `Prognos ${x.niva} dygn framåt`}</span><b>${esc(butikPriser[x.sku])}</b></button>`;
+  const kopKnapp = (x, n) => `<button class="knapp kop-knapp${x.niva === 10 ? ' primar' : ''}" data-sku="${x.sku}"><span>${n ? `Uppgradera till ${x.niva === 10 ? 'hela prognosen' : x.niva + ' dygn'}` : x.niva === 10 ? 'Hela prognosen, upp till 10 dygn' : `Prognos ${x.niva} dygn framåt`}</span><b>${esc(butikPriser[x.sku])}</b></button>`;
   // Köpkortet under diagrammet (Carl 2026-12-13: «lägg istället tydligt att man kan köpa prognosen»): syns så fort
   // köpen är på och allt inte är upplåst, även under provperioden, med priserna direkt på knapparna.
   function ritaKopKort() {
@@ -1034,7 +1163,8 @@
     if (kort.hidden) return;
     const k = provKvar(), g = kopInst().gratisDygn;
     const gratis = g === 2 ? 'Idag, imorgon och i övermorgon är alltid gratis' : `Prognosen ${g} dygn framåt är alltid gratis`;
-    $('#kop-kort-rubrik').textContent = n ? `Se prognosen längre fram` : 'Se hela prognosen, 10 dygn framåt';
+    $('#kop-kort-rubrik').textContent = n ? `Se prognosen längre fram` : 'Se hela prognosen, upp till 10 dygn framåt';
+    if (!kort.dataset.sett) { kort.dataset.sett = '1'; S8('kop_kort_sett'); }
     $('#kop-kort-text').textContent = n ? `Du ser prognosen ${n} dygn framåt. Uppgradera så ser du längre fram, för alltid.`
       : k > 0 ? `Just nu är hela prognosen gratis i ${k} ${k === 1 ? 'dag' : 'dagar'} till. Sedan: ${gratis.charAt(0).toLowerCase() + gratis.slice(1)}, och resten låser du upp för alltid med ett engångsköp.`
         : `${gratis}. Lås upp fler dygn för alltid med ett engångsköp.`;
@@ -1048,14 +1178,14 @@
     if (!pa) return;
     const n = niva(), k = provKvar(), timmar = kopInst().annonsTimmar || 12;
     const gratis = kopInst().gratisDygn === 2 ? 'Idag, imorgon och i övermorgon är alltid gratis.' : `Prognosen ${kopInst().gratisDygn} dygn framåt är alltid gratis.`;
-    const lage = n >= 10 ? 'Du har låst upp hela prognosen, 10 dygn framåt. Tack!'
+    const lage = n >= 10 ? 'Du har låst upp hela prognosen, upp till 10 dygn framåt. Tack!'
       : k > 0 ? `Provperiod: hela prognosen är gratis i ${k} ${k === 1 ? 'dag' : 'dagar'} till.`
         : annonsAktiv() ? `Hela prognosen är upplåst till kl ${klock(annonsTill)} tack vare annonsen.`
           : n ? `Du har låst upp prognosen ${n} dygn framåt.` : gratis;
     $('#kop-inst-text').textContent = lage;
     $('#kop-inst-knapp').hidden = n >= 10;
     const satt = [];
-    if (n < 10 && annonsPa()) satt.push(`Titta på en kort annons så ser du hela prognosen, 10 dygn, i ${timmar} timmar.`);
+    if (n < 10 && annonsPa()) satt.push(`Titta på en kort annons så ser du hela prognosen, upp till 10 dygn, i ${timmar} timmar.`);
     if (n < 10 && kopPa()) satt.push('Med ett engångsköp ser du prognosen längre fram för alltid, i alla elområden och på alla dina enheter med samma Apple-ID.');
     $('#kop-text').textContent = `${lage} ${satt.join(' ')}`;
     const visaAnnonsKnapp = n < 10 && annonsPa() && !annonsVisas;
@@ -1064,7 +1194,9 @@
     $('#kop-val').innerHTML = kopVal().map((x) => kopKnapp(x, n)).join('');
     $('#kop-aterstall').hidden = !kopPa();
   }
-  function oppnaKop() { if (!lasPa()) return; kopStatus(''); ritaKop(); $('#kop-ark').hidden = false; }
+  // p1: kop_visad_<varifrån> (knapp, kort, rader, diagram, basta, kostnad, inst, jul)
+  function oppnaKop(fran = 'okant') { if (!lasPa()) return; S8('kop_visad_' + String(fran).replace(/[^a-z]/g, '').slice(0, 12)); kopStatus(''); ritaKop(); visaArk($('#kop-ark')); }
+  const kopKortSyns = () => lasPa() && kopPa() && niva() < 10 && kopVal().length > 0;
 
   // annonsen: spårningsfrågan och samtycket bara första gången, sedan hämtas och visas en belöningsannons
   async function startaAnnonser(A) {
@@ -1107,7 +1239,7 @@
   document.querySelectorAll('#zoner [data-z]').forEach((b) => b.addEventListener('click', () => {
     zon = b.dataset.z; spara('zon', zon); trZon = null;
     oppen = null; spara('oppen', null);
-    rita(); sagZon(zon); pushSkicka();
+    medAnimation(rita); sagZon(zon); pushSkicka();
   }));
   // Vad kostar det?, sparmärken och teman (1.6)
   $('#maskiner').addEventListener('click', (e) => {
@@ -1128,7 +1260,8 @@
     else egen.t = Math.min(8, Math.max(1, egen.t + +d));
     spara('egen', egen); ritaKostnad(serie());
   }));
-  $('#kostnad').addEventListener('click', (e) => { if (e.target.closest('[data-kop]')) oppnaKop(); });
+  $('#kostnad').addEventListener('click', (e) => { if (e.target.closest('[data-kop]')) oppnaKop('kostnad'); });
+  $('#basta').addEventListener('click', (e) => { if (e.target.closest('[data-kop]')) oppnaKop('basta'); });
   $('#teman').addEventListener('click', (e) => {
     const b = e.target.closest('[data-tema]');
     if (!b || b.disabled) return;
@@ -1139,31 +1272,34 @@
   if (las('nytt160', false)) nyttSett();
   $('#nyheter-stang').addEventListener('click', nyttSett);
   $('#nyheter-visa').addEventListener('click', () => { $('#kostnad-kort').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-  $('#moms').addEventListener('click', () => { moms = !moms; spara('moms', moms); rita(); pushSkicka(); });
+  $('#moms').addEventListener('click', () => { moms = !moms; spara('moms', moms); medAnimation(rita); pushSkicka(); });
   document.querySelectorAll('#spann [data-n]').forEach((b) => b.addEventListener('click', () => {
-    spann = +b.dataset.n; spara('spann', spann); ritaVal(); const S = serie(); ritaOversikt(S); ritaBasta(S);
+    spann = +b.dataset.n; spara('spann', spann); ritaVal(); const S = serie(); medAnimation(() => { ritaOversikt(S); ritaBasta(S); });
     betygOgonblick('spann');
   }));
   document.querySelectorAll('#perioder [data-p]').forEach((b) => b.addEventListener('click', () => {
-    period = b.dataset.p; spara('period', period); if (period === 'natt') marke('natt'); ritaVal(); const S = serie(); ritaBasta(S); if (notis.maskin) planeraNotiser(S);
+    period = b.dataset.p; spara('period', period); spara('bastaProvad', true); if (period === 'natt') marke('natt'); ritaVal(); const S = serie(); medAnimation(() => ritaBasta(S)); if (notis.maskin) planeraNotiser(S);
     betygOgonblick('period');
   }));
   document.querySelectorAll('#langder [data-t]').forEach((b) => b.addEventListener('click', () => {
-    langd = +b.dataset.t; spara('langd', langd); if (langd === 8) marke('atta'); ritaVal(); const S = serie(); ritaBasta(S); if (notis.maskin) planeraNotiser(S);
+    langd = +b.dataset.t; spara('langd', langd); spara('bastaProvad', true); if (langd === 8) marke('atta'); ritaVal(); const S = serie(); medAnimation(() => ritaBasta(S)); if (notis.maskin) planeraNotiser(S);
     betygOgonblick('langd');
   }));
   $('#dagar').addEventListener('click', (e) => {
-    if (e.target.closest('[data-kop]')) return oppnaKop();
+    if (e.target.closest('[data-kop]')) return oppnaKop('rader');
     const d = e.target.closest('.dag-rad')?.parentElement?.dataset.d;
     if (!d) return;
-    oppen = oppen === d ? null : d; spara('oppen', oppen);
-    const S = serie(); ritaDagar(S); ritaOversikt(S);
+    const stanger = oppen === d, mer = $(`.dag[data-d="${d}"] .dag-mer`);
+    oppen = stanger ? null : d; spara('oppen', oppen); nyOppnad = oppen;
+    const om = () => { const S = serie(); ritaDagar(S); ritaOversikt(S); };
+    if (stanger && mer && !matchMedia('(prefers-reduced-motion: reduce)').matches) { mer.classList.add('ihop'); setTimeout(om, 190); } else om();
+    if (oppen) S8('dag_oppnad');
     if (oppen) betygOgonblick('dygn');
     if (oppen && dagarFram(oppen) >= 2) marke('prognos');
   });
   const ark = $('#ark');
-  $('#installningar').addEventListener('click', () => { ark.hidden = false; });
-  const stang = () => { ark.hidden = true; };
+  $('#installningar').addEventListener('click', () => { visaArk(ark); S8('meny'); });
+  const stang = () => stangArk(ark);
   $('#stang').addEventListener('click', stang);
   ark.addEventListener('click', (e) => { if (e.target === ark) stang(); });
   $('#integritet').addEventListener('click', () => window.open(CFG.integritet, '_blank'));
@@ -1206,12 +1342,12 @@
   for (const k of NOTISER) { const r = $('#notis-' + k); r.checked = notis[k]; r.addEventListener('change', (e) => slaPaNotis(e.target, k)); }
   document.querySelectorAll('#tr-zon [data-z]').forEach((b) => b.addEventListener('click', () => { trZon = b.dataset.z; ritaTraning(); }));
   document.querySelectorAll('#tr-h [data-h]').forEach((b) => b.addEventListener('click', () => { trH = +b.dataset.h; spara('trH', trH); ritaTraning(); }));
-  document.querySelectorAll('#tr-enhet [data-e]').forEach((b) => b.addEventListener('click', () => { trEnhet = b.dataset.e; spara('trEnhet', trEnhet); ritaTraning(); }));
+  $('#tr-enhet').addEventListener('click', () => { trEnhet = trEnhet === 'ore' ? 'procent' : 'ore'; spara('trEnhet', trEnhet); ritaTraning(); });
   const pv = $('#paverkan-ark');
-  const oppnaPv = () => { if (!D.paverkan) return; ritaPaverkan(); pv.hidden = false; pv.querySelector('.ark-inner').scrollTop = 0; };
+  const oppnaPv = () => { if (!D.paverkan) return; ritaPaverkan(); visaArk(pv); pv.querySelector('.ark-inner').scrollTop = 0; };
   $('#laget').addEventListener('click', () => { S8('laget_oppnat'); oppnaPv(); marke('laget'); });
   $('#laget-varning').addEventListener('click', oppnaPv);
-  const stangPv = () => { pv.hidden = true; };
+  const stangPv = () => stangArk(pv);
   $('#pv-stang').addEventListener('click', stangPv);
   pv.addEventListener('click', (e) => {
     if (e.target === pv) return stangPv();
@@ -1230,10 +1366,17 @@
     kopStatus('Återställer …');
     try { const n = await lasKopen({ aterstall: true }); kopStatus(n ? `Klart: prognosen ${n} dygn framåt är upplåst.` : 'Det finns inga köp att återställa på det här Apple-ID:t.'); } catch { kopStatus('Det gick inte att återställa just nu.'); }
   });
-  $('#kop-stang').addEventListener('click', () => { kopArk.hidden = true; });
-  kopArk.addEventListener('click', (e) => { if (e.target === kopArk) kopArk.hidden = true; });
-  $('#kop-inst-knapp').addEventListener('click', () => { ark.hidden = true; oppnaKop(); });
-  $('#oversikt-info').addEventListener('click', (e) => { if (e.target.closest('[data-kop]')) oppnaKop(); });
+  $('#kop-stang').addEventListener('click', () => stangArk(kopArk));
+  kopArk.addEventListener('click', (e) => { if (e.target === kopArk) stangArk(kopArk); });
+  // nytt färgtema (a8) och notisfrågan (u4)
+  const temaArk = $('#tema-ark');
+  $('#tema-prova').addEventListener('click', (e) => { tema = e.target.dataset.tema; spara('tema', tema); S8('tema_' + tema); sattTema(); ritaMarken(); stangArk(temaArk); });
+  $('#tema-inte').addEventListener('click', () => stangArk(temaArk));
+  temaArk.addEventListener('click', (e) => { if (e.target === temaArk) stangArk(temaArk); });
+  $('#notis-ja').addEventListener('click', notisKortJa);
+  $('#notis-nej').addEventListener('click', () => { spara('notisKortSvar', Date.now()); S8('notiskort_nej'); $('#notis-kort').hidden = true; });
+  $('#kop-inst-knapp').addEventListener('click', () => { stangArk(ark); setTimeout(() => oppnaKop('inst'), 240); });
+  $('#oversikt-info').addEventListener('click', (e) => { if (e.target.closest('[data-kop]')) oppnaKop('knapp'); });
   $('#version').textContent = `Version ${CFG.version || ''} (${CFG.webVersion || ''})${testflight() ? ' · TestFlight-läge' : ''} · prognos från 8bitcat.github.io/elprisprognos`;
 
   // ---------- självuppdatering (Carl 2026-12-03: «gör så att vi kan uppdatera appen inifrån, så vi inte måste
@@ -1310,8 +1453,9 @@
     const gava = julGavaGaller();
     if (gava) { spara('julGava', klockan(plusDag(idag, 1), 0).getTime()); S8('handelse_gava'); }
     const n = julAntal();
-    toast(gava ? '🎁 Dagens julgåva: hela prognosen är upplåst till midnatt' : `⭐ Lucka ${n} öppnad${n === 3 ? ' – julfärgen är upplåst' : ''}`);
-    setTimeout(rita, 500);
+    toast(gava ? '🎁 Dagens julgåva: hela prognosen är upplåst till midnatt' : `⭐ Lucka ${n} öppnad`);
+    if (gava) { const f = synligaSet(); setTimeout(() => { nyaDygn = new Set(serie().lista.map((r) => r.dag).filter((d) => !f.has(d))); medAnimation(rita); }, 500); } else setTimeout(rita, 500);
+    if (n === 3) setTimeout(() => nyttTema(TEMAN.find((t) => t.jul), 'Tre luckor öppnade! Julfärgen är din så länge du vill.'), 2500);
   }
   // dagens uppdrag klaras av när man gör det, var man än trycker ifrån. Fångstfasen (true): #dagar och #maskiner ritar
   // om sig själva med innerHTML i sina egna lyssnare, så i bubbelfasen satt det tryckta elementet inte längre kvar i
@@ -1332,11 +1476,15 @@
   // alltid, och guiden öppnas igen från inställningarna («Visa guiden igen»).
   const GUIDE = [
     { sel: '.nurad', text: 'Här ser du elpriset just nu och hur det ligger mot dygnets snitt.', nasta: true },
-    { sel: '#zoner', text: 'Tryck på ditt elområde. SE3 är Stockholm och Göteborg, SE4 är Skåne.' },
+    // u2 (1.8): båda som startade guiden hoppade av här – nu är områdena stora knappar i bubblan, med stadens namn
+    { sel: '#zoner', text: 'Var bor du? Välj ditt elområde.', zoner: true },
     { sel: '#dagar .dag-rad', text: 'Tryck på ett dygn för att se priset timme för timme.' },
     { sel: '#langder', text: 'Bästa tid att köra: tryck på hur länge maskinen ska gå, så visar appen när det är billigast.' },
-    { sel: '#installningar', text: 'Tryck på kugghjulet för att slå på notiser om billiga och dyra timmar.' },
+    // u4: guiden slutar vid notisfrågan, som dyker upp efter första Bästa tid (hoppas över om notiser redan är på)
+    { sel: '#notis-kort:not([hidden]) .nk-knappar', text: 'Vill du få en notis när elen är billigast? Svara här.' },
+    { sel: '#installningar', text: 'Under Meny finns alla notiser och guiden. Tryck på Meny.' },
   ];
+  const GUIDE_ZONER = [['SE1', 'Luleå', 'norra Sverige'], ['SE2', 'Sundsvall', 'norra Mellansverige'], ['SE3', 'Stockholm, Göteborg', 'Mellansverige'], ['SE4', 'Malmö', 'södra Sverige']];
   let guideSteg = -1, guideEl = null;
   function guideRita() {
     const s = GUIDE[guideSteg], mal = s && document.querySelector(s.sel);
@@ -1350,18 +1498,22 @@
     Object.assign(h.style, { left: x1 + 'px', top: y0 + 'px', width: Math.max(0, W - x1) + 'px', height: (y1 - y0) + 'px' });
     Object.assign(ring.style, { left: x0 + 'px', top: y0 + 'px', width: (x1 - x0) + 'px', height: (y1 - y0) + 'px' });
     const bubbla = guideEl.querySelector('.g-bubbla');
-    const under = y1 + 170 < H;
+    const under = y1 + bubbla.offsetHeight + 24 < H;
     bubbla.style.top = under ? `${y1 + 14}px` : '';
     bubbla.style.bottom = under ? '' : `${H - y0 + 14}px`;
   }
   function guideVisa() {
     const s = GUIDE[guideSteg], mal = document.querySelector(s.sel);
     if (!mal) { guideNasta(); return; }
-    if (!mal.closest('#topp')) {   // under huvudet: rulla fram så att det syns mitt på skärmen
+    if (!mal.closest('#topp')) {   // under huvudet: rulla fram så att det syns mitt på skärmen (a6: mjukt, ringen följer med)
       const y = mal.getBoundingClientRect().top + scrollY - toppHojd() - 90;
-      scrollTo({ top: Math.max(0, y), behavior: 'instant' });
+      scrollTo({ top: Math.max(0, y), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     }
     guideEl.querySelector('.g-text').textContent = s.text;
+    const val = guideEl.querySelector('.g-val');
+    val.hidden = !s.zoner;
+    val.innerHTML = s.zoner ? GUIDE_ZONER.map(([z, stad, del]) => `<button class="g-zon${z === zon ? ' vald' : ''}" data-gz="${z}"><b>${z}</b><span>${stad}</span><small>${del}</small></button>`).join('')
+      + '<button class="lank g-vetinte" data-gz="SE3">Vet inte? Välj SE3</button>' : '';
     guideEl.querySelector('.g-steg').textContent = `${guideSteg + 1} av ${GUIDE.length}`;
     guideEl.querySelector('.g-nasta').hidden = !s.nasta;
     guideEl.querySelector('.g-ring').classList.toggle('g-puls', !s.nasta);
@@ -1374,7 +1526,7 @@
     removeEventListener('scroll', guideRita); removeEventListener('resize', guideRita);
     spara('guideSett', true);
     S8(hoppade ? 'guide_hoppad' : 'intro_klar');
-    if (!hoppade) setTimeout(() => toast('Klart! Guiden finns kvar under kugghjulet.'), 400);
+    if (!hoppade) setTimeout(() => toast('Klart! Guiden finns kvar under Meny.'), 400);
   }
   function guideNasta() {
     guideSteg++;
@@ -1392,10 +1544,12 @@
     guideEl = document.createElement('div');
     guideEl.className = 'guide';
     guideEl.innerHTML = `<div class="g-skiva"></div><div class="g-skiva"></div><div class="g-skiva"></div><div class="g-skiva"></div><div class="g-ring"></div>
-      <div class="g-bubbla" role="dialog" aria-live="polite"><div class="g-steg"></div><p class="g-text"></p>
-      <div class="g-knappar"><button class="knapp g-hoppa">Hoppa över</button><button class="knapp primar g-nasta">Nästa</button></div></div>`;
+      <div class="g-bubbla" role="dialog" aria-live="polite"><div class="g-steg"></div><p class="g-text"></p><div class="g-val" hidden></div>
+      <div class="g-knappar"><button class="lank g-hoppa">Hoppa över guiden</button><button class="knapp primar g-nasta">Nästa</button></div></div>`;
     document.body.appendChild(guideEl);
     guideEl.querySelector('.g-hoppa').addEventListener('click', () => guideSlut(true));
+    // områdesknapparna i bubblan trycker på det riktiga området i huvudet (då går guiden vidare som vanligt)
+    guideEl.querySelector('.g-val').addEventListener('click', (e) => { const b = e.target.closest('[data-gz]'); if (b) document.querySelector(`#zoner [data-z="${b.dataset.gz}"]`)?.click(); });
     guideEl.querySelector('.g-nasta').addEventListener('click', guideNasta);
     document.addEventListener('click', guideKlick, true);
     addEventListener('scroll', guideRita, { passive: true }); addEventListener('resize', guideRita);
@@ -1409,8 +1563,102 @@
     setTimeout(() => vanta(0), 600);
   } else if (!las('guideSett', false)) spara('guideSett', true);   // befintliga användare får ingen guide automatiskt
 
-  // huvudets höjd styr var listan börjar
-  const satt = () => document.documentElement.style.setProperty('--topp', `${toppHojd()}px`);
+  // ---------- huvudet fälls ihop när man rullar (u1, 1.8) ----------
+  // Huvudet tog 236 punkter (28 % av skärmen) hela tiden. Rullar man ner fälls elområdet och Läget ihop, och priset
+  // och Meny står kvar. Listans början flyttas inte (--topp mäts bara när huvudet är helt).
+  let ihop = false;
+  const fallIhop = () => { const ny = guideEl ? false : ihop ? scrollY > 24 : scrollY > 90; if (ny !== ihop) { ihop = ny; $('#topp').classList.toggle('ihop', ihop); } };
+  addEventListener('scroll', fallIhop, { passive: true });
+
+  // ---------- nyhetsrutan bara för den som hade appen före 1.6 (m1, 1.8) ----------
+  if (!las('nytt160', false)) {
+    const f = las('forstaStart', '');
+    if (!forstaGangen && f && f < '2026-12-14') $('#nyheter').hidden = false; else nyttSett();
+  }
+
+  // ---------- Idag i korthet (m3, 1.8) ----------
+  // För den som kommer tillbaka en ny dag: dagens billigaste timme som är kvar, dagens snitt mot igår och om
+  // prognosen för de kommande dygnen har ändrats sedan förra besöket. Stängs för dagen.
+  { const nu = las('besokNu', null); if (nu && nu.dag !== sthlm().dag) spara('besok', nu); }   // förra besöket = det som sparades en tidigare dag
+  const forraBesok = las('besok', null);   // { dag, utf, snitt: {dag: kr} }
+  function ritaKorthet() {
+    const k = $('#korthet'), idag = sthlm().dag;
+    if (!forraBesok || forraBesok.dag === idag || las('korthetStangd', '') === idag || guideEl) { k.hidden = true; return; }
+    const S = serie(), rader = [];
+    const nu = Date.now(), kvar = S.lista.filter((r) => r.riktigt && r.dag === idag && Date.parse(r.slut) > nu);
+    if (kvar.length) { const b = kvar.reduce((a, r) => (r.pris < a.pris ? r : a)); rader.push(`💡 Billigast idag: <b>kl ${hh(b.tim)}–${hh((b.tim + 1) % 24)}</b>, ${ore(b.pris)} öre/kWh`); }
+    const snittIdag = medel(S.lista.filter((r) => r.riktigt && r.dag === idag).map((r) => r.pris));
+    const igar = las('dygnSnitt', {})?.[zon]?.[plusDag(idag, -1)];
+    if (igar != null && snittIdag) {
+      const d = ore(snittIdag) - Math.round(igar * 100 * (moms ? 1.25 : 1));
+      rader.push(Math.abs(d) < 3 ? `↔ Ungefär som igår, snitt ${ore(snittIdag)} öre` : `${d < 0 ? '⬇' : '⬆'} ${Math.abs(d)} öre ${d < 0 ? 'billigare' : 'dyrare'} än igår i snitt (${ore(snittIdag)} öre)`);
+    }
+    const utf = prognosFor()?.utfardad;
+    if (utf && forraBesok.utf && utf !== forraBesok.utf && forraBesok.snitt) {
+      let storst = null;
+      for (const d of [...new Set(S.lista.filter((r) => !r.riktigt).map((r) => r.dag))]) {
+        const gammal = forraBesok.snitt[d]; if (gammal == null) continue;
+        const ny = medel(S.lista.filter((r) => r.dag === d).map((r) => r.pris)), diff = Math.round((ny - gammal) * 100 * (moms ? 1.25 : 1));
+        if (!storst || Math.abs(diff) > Math.abs(storst.diff)) storst = { d, diff };
+      }
+      rader.push(storst && Math.abs(storst.diff) >= 5 ? `🔭 Prognosen har ändrats: ${dagOrd(storst.d).toLowerCase()} blir ${Math.abs(storst.diff)} öre ${storst.diff < 0 ? 'billigare' : 'dyrare'} än vi trodde` : '🔭 Prognosen är uppdaterad sedan sist, utan stora ändringar.');
+    }
+    k.hidden = !rader.length;
+    $('#korthet-lista').innerHTML = rader.map((r) => `<li>${r}</li>`).join('');
+    if (rader.length && !k.dataset.sett) { k.dataset.sett = '1'; S8('korthet_visad'); }
+  }
+  $('#korthet-stang').addEventListener('click', () => { spara('korthetStangd', sthlm().dag); $('#korthet').hidden = true; });
+  // spara läget för nästa besök: dygnens snitt (prognos) och dagens snitt (klart pris)
+  function sparaBesok() {
+    const S = serie({ alla: true }), idag = sthlm().dag, snitt = {};
+    for (const d of new Set(S.lista.map((r) => r.dag))) snitt[d] = medel(S.lista.filter((r) => r.dag === d).map((r) => r.pris));
+    const utf = prognosFor()?.utfardad;
+    if (utf) spara('besokNu', { dag: idag, utf, snitt });
+    const ds = las('dygnSnitt', {}) || {};
+    const klar = S.lista.filter((r) => r.riktigt && r.dag === idag);
+    if (klar.length >= 20) { ds[zon] = { ...(ds[zon] || {}), [idag]: medel(klar.map((r) => r.pris)) }; for (const z of Object.keys(ds)) for (const d of Object.keys(ds[z])) if (d < plusDag(idag, -40)) delete ds[z][d]; spara('dygnSnitt', ds); }
+  }
+
+  // ---------- ett tryck på en notis öppnar rätt ställe (m4, 1.8) ----------
+  function gaTill(x) {
+    if (!x?.mal) return;
+    S8('notis_mal_' + String(x.mal).slice(0, 10));
+    setTimeout(() => {
+      let m = null;
+      if (x.mal === 'dag' && x.dag) {
+        const S = serie();
+        if (S.lista.some((r) => r.dag === x.dag)) { oppen = x.dag; spara('oppen', oppen); nyOppnad = oppen; ritaDagar(S); ritaOversikt(S); }
+        m = $(`.dag[data-d="${x.dag}"]`) || $('#dagar');
+      } else if (x.mal === 'basta') m = $('#langder');
+      else if (x.mal === 'kostnad') m = $('#kostnad-kort');
+      if (m) scrollTo({ top: Math.max(0, m.getBoundingClientRect().top + scrollY - toppHojd() - 16), behavior: 'smooth' });
+    }, 500);
+  }
+  try { LN()?.addListener?.('localNotificationActionPerformed', (a) => { S8('notis_oppnad'); gaTill(a?.notification?.extra); }); } catch { /* äldre */ }
+
+  // ---------- dra ner överst för att hämta nya priser (a9, 1.8) ----------
+  {
+    const dra = $('#dra'); let y0 = null, drag = 0;
+    addEventListener('touchstart', (e) => { y0 = scrollY <= 0 && !guideEl && !document.querySelector('.ark:not([hidden])') ? e.touches[0].clientY : null; drag = 0; }, { passive: true });
+    addEventListener('touchmove', (e) => {
+      if (y0 == null) return;
+      drag = e.touches[0].clientY - y0;
+      if (drag > 12) { dra.hidden = false; dra.textContent = drag > 80 ? '↻ Släpp för att uppdatera' : '↓ Dra för att uppdatera'; dra.style.opacity = Math.min(1, drag / 80); }
+    }, { passive: true });
+    addEventListener('touchend', async () => {
+      if (y0 == null) return;
+      y0 = null;
+      if (drag <= 80) { dra.hidden = true; return; }
+      dra.textContent = 'Hämtar nya priser …'; dra.style.opacity = 1;
+      S8('dra_uppdatera');
+      await uppdatera();
+      dra.hidden = true;
+      toast(`Uppdaterat kl ${new Date().toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}`, 2200);
+    });
+  }
+
+  // huvudets höjd styr var listan börjar (bara när huvudet är helt, så att listan inte hoppar när det fälls ihop)
+  const satt = () => { if (!ihop) document.documentElement.style.setProperty('--topp', `${toppHojd()}px`); };
   // border-box: notchens marginal (safe-area) ligger i padding och ändrar inte innehållets storlek
   new ResizeObserver(satt).observe($('#topp'), { box: 'border-box' });
   window.addEventListener('resize', satt);
