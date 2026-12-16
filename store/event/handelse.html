@@ -1,0 +1,41 @@
+<!doctype html><html lang="sv"><head><meta charset="utf-8"><style>
+/* Händelsernas bilder efter jul (s8, 1.9): ?h=kyla|sportlov&typ=kort|sida. Appbilden i <h>/app.png (appbild.mjs). */
+*{margin:0;box-sizing:border-box} body{font-family:-apple-system,"Segoe UI",system-ui,sans-serif;color:#fff8ec;overflow:hidden}
+.y{position:relative;width:var(--w);height:var(--h);background:var(--bg),#0b1220;overflow:hidden}
+.sno{position:absolute;inset:0;background-image:radial-gradient(3px 3px at 10% 20%,#fff9 50%,transparent 51%),radial-gradient(4px 4px at 70% 12%,#fff7 50%,transparent 51%),radial-gradient(2px 2px at 40% 60%,#fff6 50%,transparent 51%),radial-gradient(3px 3px at 85% 70%,#fff7 50%,transparent 51%),radial-gradient(3px 3px at 25% 85%,#fff6 50%,transparent 51%),radial-gradient(2px 2px at 55% 35%,#fff8 50%,transparent 51%);background-size:360px 320px}
+.fjall{position:absolute;left:0;right:0;bottom:0;height:46%}
+.staplar{position:absolute;left:0;right:0;bottom:0;height:40%;display:flex;align-items:flex-end;gap:10px;padding:0 40px;opacity:.5}
+.staplar i{flex:1;border-radius:8px 8px 0 0}
+.tel{position:absolute;border-radius:48px;border:10px solid #1c2436;box-shadow:0 30px 80px #000a;background-repeat:no-repeat}
+h1{font-size:var(--h1);font-weight:800;letter-spacing:-1px;line-height:1.05}
+p{font-size:var(--p);opacity:.92;margin-top:18px;line-height:1.3}
+.text{position:absolute}
+.lucka{display:inline-flex;width:var(--l);height:var(--l);border-radius:14px;align-items:center;justify-content:center;font-weight:800;font-size:calc(var(--l)*.42);margin:0 10px 10px 0;background:#ffffff14;border:2px solid #ffffff28;color:#e2e8f0}
+.lucka.o{background:#eab30833;border-color:#eab308aa}.lucka.i{border:4px solid var(--acc);color:#fff}
+</style></head><body><div class="y" id="y"><div class="sno"></div><svg class="fjall" id="fj" viewBox="0 0 1000 400" preserveAspectRatio="none" hidden><path d="M0 400 L0 250 L140 120 L230 200 L380 40 L520 210 L640 110 L780 230 L900 140 L1000 210 L1000 400 Z" fill="#e2e8f0" opacity=".16"/><path d="M0 400 L0 310 L200 200 L330 290 L480 170 L650 300 L820 210 L1000 290 L1000 400 Z" fill="#cbd5e1" opacity=".22"/></svg><div class="staplar" id="st"></div></div>
+<script>
+const q=new URLSearchParams(location.search), typ=q.get('typ'), h=q.get('h'), y=document.getElementById('y');
+const H={
+  kyla:{namn:'Vinterns kallaste veckor',kort:'Ett uppdrag och en gåva varje dag, 18 till 31 januari',sida:'När kylan kommer: gör dagens uppdrag, öppna en lucka och se hela prognosen tio dygn framåt till midnatt.',bg:'radial-gradient(120% 90% at 20% 10%,#0c4a6e 0%,#0b1220 60%)',acc:'#38bdf8',start:18,mdag:31,n:14,fjall:false},
+  sportlov:{namn:'Sportlovselen',kort:'Bastu, elbil och laddning i stugan, 15 februari till 7 mars',sida:'Planera bastun och elbilsladdningen på sportlovet: gör dagens uppdrag och se hela prognosen tio dygn framåt till midnatt.',bg:'radial-gradient(120% 90% at 20% 10%,#14532d 0%,#0b1220 60%)',acc:'#22c55e',start:15,mdag:28,n:21,fjall:true},
+}[h];
+const [W,Hh]=typ==='kort'?[1920,1080]:[1080,1920]; y.style.setProperty('--w',W+'px'); y.style.setProperty('--h',Hh+'px'); y.style.setProperty('--bg',H.bg); y.style.setProperty('--acc',H.acc);
+document.getElementById('fj').hidden=!H.fjall;
+const f=['#22c55e','#22c55e','#eab308','#eab308','#ef4444','#eab308','#22c55e','#22c55e','#eab308','#ef4444','#ef4444','#eab308','#22c55e','#22c55e','#eab308','#eab308','#22c55e','#22c55e','#eab308','#ef4444','#eab308','#22c55e'];
+const hh=[30,22,45,60,88,70,38,26,50,92,80,55,28,20,40,58,34,24,48,76,52,30];
+document.getElementById('st').innerHTML=f.map((c,i)=>`<i style="background:${c};height:${hh[i]}%"></i>`).join('');
+const dag=(i)=>{const d=H.start+i;return d>H.mdag?d-H.mdag:d};
+const luckor=(n,l)=>Array.from({length:n},(_,i)=>`<span class="lucka${i<3?' o':''}${i===3?' i':''}" style="--l:${l}px">${i<3?'⭐':dag(i)}</span>`).join('');
+const t=document.createElement('div'); t.className='text';
+const tel=document.createElement('div'); tel.className='tel'; tel.style.backgroundImage=`url(${h}/app.png)`;
+if(typ==='kort'){
+  t.style.cssText='left:110px;top:150px;width:960px;--h1:110px;--p:44px';
+  t.innerHTML=`<h1>${H.namn}</h1><p>${H.kort}</p><div style="margin-top:44px">${luckor(8,92)}</div>`;
+  Object.assign(tel.style,{right:'150px',top:'90px',width:'620px',height:'1000px',backgroundSize:'620px auto',backgroundPosition:'0 -165px'});
+} else {
+  t.style.cssText='left:80px;top:150px;width:920px;--h1:112px;--p:48px';
+  t.innerHTML=`<h1>${H.namn}</h1><p>${H.sida}</p>`;
+  Object.assign(tel.style,{left:'140px',top:'760px',width:'800px',height:'1300px',backgroundSize:'800px auto',backgroundPosition:'0 -215px'});
+}
+y.append(tel,t);
+</script></body></html>

@@ -46,6 +46,22 @@ export const EVENTS = {
       sv: ['Julens elpris', 'Ett uppdrag och en julgåva varje dag', 'Gör dagens uppdrag, öppna en lucka och se hela elprisprognosen tio dygn framåt gratis till midnatt.'],
     },
   },
+  // Händelserna efter jul (apprapportens s8, innehåll 1.9.0): samma mekanik med egna uppdrag och färgteman, src/app.js
+  // HANDELSER. Apple visar händelsen högst 14 dagar före start. Bilderna: node store/event/gor.mjs kyla|sportlov.
+  kyla: {
+    ref: 'Vinterns kallaste veckor 2027', lank: 'elprisprognos://handelse', badge: 'CHALLENGE', purpose: 'APPROPRIATE_FOR_ALL_USERS', priority: 'NORMAL',
+    publish: '2027-01-04T08:00:00Z', start: '2027-01-17T23:00:00Z', slut: '2027-01-31T23:00:00Z',
+    text: {
+      sv: ['Vinterns kallaste veckor', 'Ett uppdrag och en gåva varje dag i kylan', 'Gör dagens uppdrag när kylan pressar elpriset, öppna en lucka och se hela prognosen tio dygn framåt till midnatt.'],
+    },
+  },
+  sportlov: {
+    ref: 'Sportlovselen 2027', lank: 'elprisprognos://handelse', badge: 'CHALLENGE', purpose: 'APPROPRIATE_FOR_ALL_USERS', priority: 'NORMAL',
+    publish: '2027-02-01T08:00:00Z', start: '2027-02-14T23:00:00Z', slut: '2027-03-07T23:00:00Z',
+    text: {
+      sv: ['Sportlovselen', 'Bastu, elbil och stugan: ett uppdrag om dagen', 'Planera bastun och elbilsladdningen på sportlovet. Gör dagens uppdrag och se hela prognosen tio dygn fram till midnatt.'],
+    },
+  },
 };
 // inga emojier (Apple) och högst 31 dagar
 for (const [id, E] of Object.entries(EVENTS)) {
