@@ -4,7 +4,8 @@
 // bara pushkoden, elområdet, om priserna visas med moms, om «morgondagens priser» är på, tidszonen och när appen
 // senast öppnades. Koder som inte hörts av på 30 dagar glöms.
 //
-//   POST /token {token, zon, moms, morgon, tz, on}  → sparar koden, sedd = nu; on: false → koden tas bort
+//   POST /token {token, zon, moms, morgon, tz, on, larm}  → sparar koden, sedd = nu; on: false → koden tas bort
+//        larm: {under: {s, v} | null, over: {s, v} | null}: s = gränsen i spotpris utan moms (öre), v = som appen visar den
 //   POST /av {token}                                → tar bort koden
 //   POST /test/plan {nyckel, nu?}                   → vad larmet skulle skicka vid tiden `nu` (skickar inget)
 //   POST /test/skicka {nyckel, token, zon?}         → skickar morgondagens pris till en kod, svarar med Apples svar
@@ -15,6 +16,8 @@
 //             morgondagens priser (13.00–21.00 svensk tid), en gång per dygn och kod med morgon = på.
 //   tillbaka  efter 3, 7 och 14 dagar utan att appen öppnats, kl 17–20 i telefonens tid, med morgondagens pris.
 //             Sedan tyst. Inte till den som redan får morgon-notisen (den får ändå priserna varje dag).
+//   larm      prislarmet (1.9, apprapportens s2): första kvarten av den timme då spotpriset går under eller över
+//             gränsen man valt i appen, en gång per timme och kod.
 // Hemligheter: APNS_KEY (Apples .p8), TEST_NYCKEL. Variabler: TEAM_ID, APNS_KEY_ID, TOPIC.
 import { DurableObject } from 'cloudflare:workers';
 
@@ -51,7 +54,7 @@ async function hamtaDygn(dag, zon) {
   }
   const lista = [...tim].map(([t, v]) => ({ t, p: v.reduce((a, b) => a + b, 0) / v.length }));
   const bil = lista.reduce((a, x) => (x.p < a.p ? x : a)), dyr = lista.reduce((a, x) => (x.p > a.p ? x : a));
-  return { dag, zon, bil, dyr, snitt: lista.reduce((a, x) => a + x.p, 0) / lista.length };
+  return { dag, zon, bil, dyr, snitt: lista.reduce((a, x) => a + x.p, 0) / lista.length, timmar: lista.map((x) => [x.t, Math.round(x.p * 1e4) / 1e4]) };
 }
 const ore = (sek, moms) => Math.round(sek * 100 * (moms ? 1.25 : 1));
 const momsText = (moms) => (moms ? 'inkl. moms' : 'exkl. moms');
@@ -131,7 +134,8 @@ export default {
       if (d.on === false) { await hub.glom([token]); return svar({ ok: true, av: true }); }
       const zon = ZONER.includes(d.zon) ? d.zon : 'SE3';
       const tz = Math.max(-840, Math.min(720, Math.round(+d.tz || 0)));
-      await hub.spara(token, zon, d.moms ? 1 : 0, d.morgon ? 1 : 0, tz, Date.now());
+      const gr = (x) => (x && Number.isFinite(+x.s) && Math.abs(+x.s) < 5000 ? { s: +x.s, v: Math.round(+x.v) || 0 } : null);
+      await hub.spara(token, zon, d.moms ? 1 : 0, d.morgon ? 1 : 0, tz, Date.now(), gr(d.larm?.under), gr(d.larm?.over));
       return svar({ ok: true });
     }
     if (url.pathname === '/av') { await hub.glom([token]); return svar({ ok: true }); }
@@ -150,18 +154,23 @@ export class Hub extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS koder (token TEXT PRIMARY KEY, zon TEXT NOT NULL, moms INTEGER NOT NULL, morgon INTEGER NOT NULL,
         tz INTEGER NOT NULL, sedd INTEGER NOT NULL, morgon_dag TEXT, steg INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS priser (dag TEXT NOT NULL, zon TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (dag, zon));`);
+    // prislarmet (1.9): gränserna i öre spotpris utan moms, som appen visar dem, och timmen det senast skickades
+    for (const k of ['larm_u REAL', 'larm_o REAL', 'larm_uv INTEGER', 'larm_ov INTEGER', 'larm_sist TEXT']) {
+      try { this.sql.exec(`ALTER TABLE koder ADD COLUMN ${k}`); } catch { /* finns redan */ }
+    }
   }
   async alarm() {
     try { await this.runda(Date.now(), false); }
     finally { if (this.antal() > 0) await this.ctx.storage.setAlarm(Date.now() + LARM); }
   }
   antal() { return this.sql.exec('SELECT COUNT(*) AS n FROM koder').one().n; }
-  async spara(token, zon, moms, morgon, tz, nu) {
+  async spara(token, zon, moms, morgon, tz, nu, under = null, over = null) {
     // Kontots fem gratis cron-triggers är slut (Cloudflare 10072): hubben väcker sig själv med ett larm varje kvart.
     if ((await this.ctx.storage.getAlarm()) == null) await this.ctx.storage.setAlarm(Date.now() + LARM);
-    this.sql.exec(`INSERT INTO koder (token, zon, moms, morgon, tz, sedd, steg) VALUES (?, ?, ?, ?, ?, ?, 0)
-      ON CONFLICT(token) DO UPDATE SET zon = excluded.zon, moms = excluded.moms, morgon = excluded.morgon, tz = excluded.tz, sedd = excluded.sedd, steg = 0`,
-    token, zon, moms, morgon, tz, nu);
+    this.sql.exec(`INSERT INTO koder (token, zon, moms, morgon, tz, sedd, steg, larm_u, larm_o, larm_uv, larm_ov) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+      ON CONFLICT(token) DO UPDATE SET zon = excluded.zon, moms = excluded.moms, morgon = excluded.morgon, tz = excluded.tz, sedd = excluded.sedd, steg = 0,
+        larm_u = excluded.larm_u, larm_o = excluded.larm_o, larm_uv = excluded.larm_uv, larm_ov = excluded.larm_ov`,
+    token, zon, moms, morgon, tz, nu, under?.s ?? null, over?.s ?? null, under?.v ?? null, over?.v ?? null);
   }
   glom(tokens) { let n = 0; for (const t of tokens) n += this.sql.exec('DELETE FROM koder WHERE token = ?', t).rowsWritten; return n; }
   // morgondagens priser för ett elområde: ur tabellen, annars från elprisetjustnu.se (bara 13–21 svensk tid)
@@ -172,6 +181,15 @@ export class Hub extends DurableObject {
     const P = await hamtaDygn(dag, zon).catch(() => null);
     if (P) this.sql.exec('INSERT OR REPLACE INTO priser (dag, zon, json) VALUES (?, ?, ?)', dag, zon, JSON.stringify(P));
     return P;
+  }
+  // ett dygns timpriser [[t, kr], …] för larmet: ur tabellen om de finns där, annars hämtas de (alltid, även dagens)
+  async timmar(dag, zon) {
+    const rad = this.sql.exec('SELECT json FROM priser WHERE dag = ? AND zon = ?', dag, zon).toArray()[0];
+    const J = rad ? JSON.parse(rad.json) : null;
+    if (J?.timmar) return J.timmar;
+    const P = await hamtaDygn(dag, zon).catch(() => null);
+    if (P) this.sql.exec('INSERT OR REPLACE INTO priser (dag, zon, json) VALUES (?, ?, ?)', dag, zon, JSON.stringify(P));
+    return P?.timmar || null;
   }
   // en runda: vilka som ska ha en notis nu. torr = bara räkna (för /test/plan)
   async runda(nu, torr) {
@@ -198,11 +216,31 @@ export class Hub extends DurableObject {
       // steg = hur många gränser som passerats, så att en lång tystnad ger en notis och inte flera i rad
       ut.push({ token: r.token, typ: 'tillbaka', steg: TILLBAKA.filter((g) => nu - r.sedd >= g).length, text: tillbakaText(P[r.zon], r.moms, r.zon) });
     }
+    // prislarmet: timmen då spotpriset går under eller över gränsen (jämfört med timmen före), en gång per timme
+    try {   // ett fel i larmet får aldrig stoppa morgon- och tillbaka-notiserna
+    const larmKoder = this.sql.exec('SELECT token, zon, larm_u, larm_o, larm_uv, larm_ov, larm_sist FROM koder WHERE larm_u IS NOT NULL OR larm_o IS NOT NULL LIMIT 2000').toArray();
+    if (larmKoder.length) {
+      const nyckel = `${S.dag}T${hh(S.tim)}`, T = {}, F = {};
+      for (const z of new Set(larmKoder.map((r) => r.zon))) {
+        T[z] = await this.timmar(S.dag, z);
+        F[z] = S.tim > 0 ? T[z] : await this.timmar(plusDag(S.dag, -1), z);
+      }
+      for (const r of larmKoder) {
+        if (r.larm_sist === nyckel) continue;
+        const p = T[r.zon]?.find((x) => x[0] === S.tim)?.[1], f = F[r.zon]?.find((x) => x[0] === (S.tim + 23) % 24)?.[1];
+        if (p == null || f == null) continue;
+        const nar = `I ${r.zon} kl ${hh(S.tim)}–${hh((S.tim + 1) % 24)}.`;
+        if (r.larm_u != null && f * 100 >= r.larm_u && p * 100 < r.larm_u) ut.push({ token: r.token, typ: 'larm', nyckel, text: { title: `Elpriset är under ${r.larm_uv} öre nu`, body: `${nar} Dags för tvätt, disk eller laddning.` } });
+        else if (r.larm_o != null && f * 100 <= r.larm_o && p * 100 > r.larm_o) ut.push({ token: r.token, typ: 'larm', nyckel, text: { title: `Elpriset är över ${r.larm_ov} öre nu`, body: `${nar} Vänta med det som drar mycket el om du kan.` } });
+      }
+    }
+    } catch (e) { console.warn('larm:', e?.message || e); }
     if (torr) return ut.map((u) => ({ token: u.token.slice(0, 8) + '…', typ: u.typ, ...u.text }));
     const res = await Promise.all(ut.map((u) => skickaPush(this.env, u.token, u.text, u.typ).catch((e) => ({ status: 0, reason: String(e) }))));
     ut.forEach((u, i) => {
       if (res[i].status === 200) {
         if (u.typ === 'morgon') this.sql.exec('UPDATE koder SET morgon_dag = ? WHERE token = ?', imorgon, u.token);
+        else if (u.typ === 'larm') this.sql.exec('UPDATE koder SET larm_sist = ? WHERE token = ?', u.nyckel, u.token);
         else this.sql.exec('UPDATE koder SET steg = ? WHERE token = ?', u.steg, u.token);
       } else if (borta(res[i])) this.glom([u.token]);
     });
