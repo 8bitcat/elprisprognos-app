@@ -85,6 +85,44 @@ plistlib.dump(ent, open(sys.argv[3], 'wb'), fmt=plistlib.FMT_XML)
 print('entitlements:', sorted(ent), 'team', team, 'profil', prof['Name'])
 PY
 
+# 3b. widget-tillägget (1.4): samma DT-nycklar och SDK-version som appen, egen App Store-profil (<signmapp>/widget)
+#     och egna entitlements (delad nyckelring). Signeras före appen så att appens försegling tar med det.
+for EX in "$APP"/PlugIns/*.appex; do
+  [ -d "$EX" ] || continue
+  EXN=$(basename "$EX" .appex)
+  [ -s "$SIGN/widget/profil.mobileprovision" ] || { echo "STOPP: $EXN.appex finns men inte $SIGN/widget/profil.mobileprovision"; exit 1; }
+  rm -rf "$EX/_CodeSignature"; chmod 755 "$EX/$EXN"
+  python3 - "$EX/Info.plist" "$APP/Info.plist" <<'PY'
+import plistlib, sys
+ex = plistlib.load(open(sys.argv[1], 'rb')); app = plistlib.load(open(sys.argv[2], 'rb'))
+for k in ['CFBundleShortVersionString', 'CFBundleVersion'] + [k for k in app if k.startswith('DT') or k == 'BuildMachineOSBuild']:
+    ex[k] = app[k]
+ex.setdefault('CFBundleSupportedPlatforms', ['iPhoneOS'])
+plistlib.dump(ex, open(sys.argv[1], 'wb'), fmt=plistlib.FMT_XML)
+print('tillägg:', ex['CFBundleIdentifier'], ex['CFBundleShortVersionString'], ex['CFBundleVersion'], ex.get('MinimumOSVersion'))
+PY
+  python3 "$HAR/macho-sdk.py" "$EX/$EXN" "$SDKVER"
+  cp "$SIGN/widget/profil.mobileprovision" "$EX/embedded.mobileprovision"
+  python3 - "$SIGN/widget/profil.mobileprovision" "$PROJ/$EXN.entitlements" "$UT/tmp/ent-$EXN.plist" "$EX/Info.plist" <<'PY'
+import plistlib, sys
+raw = open(sys.argv[1], 'rb').read()
+prof = plistlib.loads(raw[raw.index(b'<?xml'):raw.index(b'</plist>') + 8])
+pe = prof['Entitlements']; team = prof['TeamIdentifier'][0]
+bid = plistlib.load(open(sys.argv[4], 'rb'))['CFBundleIdentifier']
+if pe['application-identifier'] != f'{team}.{bid}':
+    sys.exit(f"STOPP: profilen är för {pe['application-identifier']}, tillägget är {bid}")
+ent = plistlib.load(open(sys.argv[2], 'rb'))
+ent.update({'application-identifier': pe['application-identifier'], 'com.apple.developer.team-identifier': team, 'get-task-allow': False, 'beta-reports-active': True})
+saknas = [k for k in ent if k not in pe]
+if saknas: sys.exit('STOPP: tilläggets profil tillåter inte ' + ', '.join(saknas))
+plistlib.dump(ent, open(sys.argv[3], 'wb'), fmt=plistlib.FMT_XML)
+print('tilläggets entitlements:', sorted(ent), 'profil', prof['Name'])
+PY
+  rcodesign sign --pem-file "$NYCKEL" --certificate-der-file "$SIGN/cert.der" \
+    --entitlements-xml-file "$UT/tmp/ent-$EXN.plist" "$EX" > "$UT/tmp/sign-$EXN.log" 2>&1 || { tail -20 "$UT/tmp/sign-$EXN.log"; exit 1; }
+  rcodesign verify "$EX/$EXN" 2>&1 | tail -1 || true
+done
+
 # 4. signera (ramverken först, sedan appen med entitlements)
 for fw in "$APP"/Frameworks/*.framework; do
   rcodesign sign --pem-file "$NYCKEL" --certificate-der-file "$SIGN/cert.der" "$fw" > "$UT/tmp/sign-$(basename "$fw").log" 2>&1

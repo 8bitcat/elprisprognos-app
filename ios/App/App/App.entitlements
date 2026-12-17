@@ -4,5 +4,10 @@
 <dict>
 	<key>aps-environment</key>
 	<string>production</string>
+	<!-- 1.4: delas med widget-tillägget (elområde, moms, totalpris, Plus) -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>GYTVJ3CTBJ.io.eightbitcat.elprisprognos.delat</string>
+	</array>
 </dict>
 </plist>

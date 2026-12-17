@@ -59,7 +59,12 @@ async function signering(ut) {
   fs.writeFileSync(path.join(ut, 'cert.der'), cert.der);
   console.log(`certifikat: ${cert.attributes.name} ${cert.id} typ ${cert.attributes.certificateType} giltigt till ${cert.attributes.expirationDate}`);
 
-  const bid = (await call('GET', `/v1/bundleIds?filter[identifier]=${BUNDLE}&limit=5`)).data.find((b) => b.attributes.identifier === BUNDLE);
+  let bid = (await call('GET', `/v1/bundleIds?filter[identifier]=${BUNDLE}&limit=5`)).data.find((b) => b.attributes.identifier === BUNDLE);
+  // tilläggens App ID (widgeten, 1.4) skapas här första gången; appens eget App ID ska redan finnas
+  if (!bid && BUNDLE.startsWith(VARIANTER[VAR][0] + '.')) {
+    bid = (await call('POST', '/v1/bundleIds', { data: { type: 'bundleIds', attributes: { identifier: BUNDLE, name: `Elprisprognos ${BUNDLE.split('.').pop()}`, platform: 'IOS' } } })).data;
+    console.log(`App ID skapat: ${BUNDLE} (${bid.id})`);
+  }
   if (!bid) throw new Error(`inget App ID ${BUNDLE}`);
   const profiler = await alla(`/v1/bundleIds/${bid.id}/profiles?limit=50`);
   let prof = null;

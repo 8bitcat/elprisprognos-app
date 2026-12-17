@@ -43,6 +43,10 @@ const PRODUKTER = [
   { namn: 'Uppgradering 4 till 7 dygn', sku: SKU + 'uppgradering.4till7', typ: 'NON_CONSUMABLE', pris: 10, loc: { sv: ['Från 4 till 7 dygn', 'Prognosen 7 dygn framåt i stället för 4.'] } },
   { namn: 'Uppgradering 4 till 10 dygn', sku: SKU + 'uppgradering.4till10', typ: 'NON_CONSUMABLE', pris: 20, loc: { sv: ['Från 4 till 10 dygn', 'Prognosen 10 dygn framåt i stället för 4.'] } },
   { namn: 'Uppgradering 7 till 10 dygn', sku: SKU + 'uppgradering.7till10', typ: 'NON_CONSUMABLE', pris: 10, loc: { sv: ['Från 7 till 10 dygn', 'Prognosen 10 dygn framåt i stället för 7.'] } },
+  // Plus (apprapportens p6, appen 1.4): låsskärmens widget och Live Activity «Bästa tid». Mittensteget i prisstegen (19 kr).
+  { namn: 'Elprisprognos Plus', sku: SKU + 'plus', typ: 'NON_CONSUMABLE', pris: 19, bild: path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'store', 'iap', 'plus.jpg'),
+    review: 'Non-consumable, one-time purchase (app 1.4+). Unlocks the Lock Screen widgets (circular, rectangular, inline) and the Live Activity "Bästa tid" (cheapest start time with a countdown on the Lock Screen, in the Dynamic Island and in the Apple Watch Smart Stack). Where: gear icon (top right, "Meny") → "Widget, låsskärm och Siri" → "Köp Plus", or tap "📌 Följ på låsskärmen" under "Bästa tid att köra". The Home Screen widget, price alarms and everything else stay free. "Återställ köp" restores it.',
+    loc: { sv: ['Elprisprognos Plus', 'Elpriset på låsskärmen och Bästa tid live.'] } },
 ];
 for (const p of PRODUKTER) for (const [l, [n, d]] of Object.entries(p.loc)) { if (n.length > 30 || d.length > 45) throw new Error(`för lång text (${p.sku} ${l}): "${n}" ${n.length}/30, "${d}" ${d.length}/45`); }
 
@@ -124,10 +128,10 @@ if (cmd === 'allt') {
   for (const P of PRODUKTER) {
     let iap = list.find((x) => x.attributes.productId === P.sku);
     if (!iap) {
-      const j = await call('POST', '/v2/inAppPurchases', { data: { type: 'inAppPurchases', attributes: { name: P.namn, productId: P.sku, inAppPurchaseType: P.typ, reviewNote: REVIEW }, relationships: { app: { data: { type: 'apps', id: APP } } } } });
+      const j = await call('POST', '/v2/inAppPurchases', { data: { type: 'inAppPurchases', attributes: { name: P.namn, productId: P.sku, inAppPurchaseType: P.typ, reviewNote: P.review || REVIEW }, relationships: { app: { data: { type: 'apps', id: APP } } } } });
       iap = j.data; console.log(`+ skapad: ${P.sku} (${iap.id})`);
     } else if (!iap.attributes.reviewNote) {   // (det Carl redan fyllt i rörs inte)
-      await call('PATCH', `/v2/inAppPurchases/${iap.id}`, { data: { type: 'inAppPurchases', id: iap.id, attributes: { reviewNote: REVIEW } } });
+      await call('PATCH', `/v2/inAppPurchases/${iap.id}`, { data: { type: 'inAppPurchases', id: iap.id, attributes: { reviewNote: P.review || REVIEW } } });
       console.log(`~ Review Notes: ${P.sku}`);
     }
     const id = iap.id;
@@ -152,7 +156,7 @@ if (cmd === 'allt') {
     if (!avail?.data) { await call('POST', '/v1/inAppPurchaseAvailabilities', { data: { type: 'inAppPurchaseAvailabilities', attributes: { availableInNewTerritories: false }, relationships: { inAppPurchase: { data: { type: 'inAppPurchases', id } }, availableTerritories: { data: terr.map((t) => ({ type: 'territories', id: t.id })) } } } }); console.log(`  + ${terr.length} länder`); }
     // granskningsbilden
     const bild = await tyst404(call('GET', `/v2/inAppPurchases/${id}/appStoreReviewScreenshot`));
-    if (!bild?.data) console.log('  + granskningsbild:', await laddaUppBild(id, PNG));
+    if (!bild?.data) console.log('  + granskningsbild:', await laddaUppBild(id, P.bild || PNG));
   }
   console.log('--- läget nu:');
   for (const iap of await befintliga()) console.log(await status(iap));

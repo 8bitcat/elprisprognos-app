@@ -8,6 +8,8 @@ let package = Package(
     platforms: [.iOS(.v15)],
     products: [
         .library(name: "@APPNAMN@", targets: ["@APPNAMN@"]),
+        // widget-tillägget (1.4, s1 + s7): xtool bygger det som PlugIns/PrisWidget.appex (xtool.yml extensions)
+        .library(name: "PrisWidget", targets: ["PrisWidget"]),
     ],
     dependencies: [
         .package(url: "https://github.com/ionic-team/capacitor-swift-pm.git", exact: "8.6.3"),
@@ -30,5 +32,7 @@ let package = Package(
                 .product(name: "CapgoNativePurchases", package: "CapgoNativePurchases"),
             ]
         ),
+        // lld länkar inte Swift-körtiden av sig själv i tillägget (swift_once …): länka den uttryckligen
+        .target(name: "PrisWidget", path: "Sources/PrisWidget", linkerSettings: [.linkedLibrary("swiftCore")]),
     ]
 )

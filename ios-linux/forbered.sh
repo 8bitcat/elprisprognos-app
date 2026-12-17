@@ -34,8 +34,19 @@ mkdir -p "$UT/Sources/$APPNAMN"
 tr -d '\r' < "$IOS/AppDelegate.swift" | sed -e 's/^@UIApplicationMain/@main/' \
   -e '/didFinishLaunchingWithOptions launchOptions/a\        _ = XtoolPluginer.klasser' > "$UT/Sources/$APPNAMN/AppDelegate.swift"
 grep -q 'XtoolPluginer.klasser' "$UT/Sources/$APPNAMN/AppDelegate.swift" || { echo "hittade inte didFinishLaunching i AppDelegate.swift"; exit 1; }
-cp "$MALL/XtoolPluginer.swift" "$UT/Sources/$APPNAMN/"
-tr -d '\r' < "$IOS/SceneDelegate.swift" > "$UT/Sources/$APPNAMN/SceneDelegate.swift"
+cp "$MALL/XtoolPluginer.swift" "$MALL/ElprisNativ.swift" "$UT/Sources/$APPNAMN/"
+# SceneDelegate: widgetens, Live Activityns och Siris öppningar går till ElprisNativ (1.4), även vid kallstart
+tr -d '\r' < "$IOS/SceneDelegate.swift" | sed \
+  -e '/window?.makeKeyAndVisible()/a\        connectionOptions.urlContexts.forEach { ElprisNativ.ta(url: $0.url) }; connectionOptions.userActivities.forEach { ElprisNativ.ta(aktivitet: $0) }' \
+  -e '/func scene(_ scene: UIScene, openURLContexts/a\        URLContexts.forEach { ElprisNativ.ta(url: $0.url) }' \
+  -e '/func scene(_ scene: UIScene, continue userActivity/a\        ElprisNativ.ta(aktivitet: userActivity)' > "$UT/Sources/$APPNAMN/SceneDelegate.swift"
+[ "$(grep -c 'ElprisNativ.ta' "$UT/Sources/$APPNAMN/SceneDelegate.swift")" -ge 3 ] || { echo "SceneDelegate: hittade inte raderna för ElprisNativ"; exit 1; }
+
+# widget-tillägget (1.4): källkoden, Info.plist och entitlements (signeras av paketera.sh)
+mkdir -p "$UT/Sources/PrisWidget"
+cp "$MALL/widget/PrisWidget.swift" "$UT/Sources/PrisWidget/"
+fyll "$MALL/widget/Info.plist" > "$UT/PrisWidget-Info.plist"
+tr -d '\r' < "$MALL/widget/Widget.entitlements" > "$UT/PrisWidget.entitlements"
 
 mkdir -p "$UT/plugins"
 for p in @capacitor-community/in-app-review @capacitor/local-notifications @capacitor/push-notifications @capgo/capacitor-updater @capgo/native-purchases; do
@@ -49,4 +60,13 @@ done
 
 mkdir -p "$UT/res"
 rsync -a "$IOS/public" "$IOS/capacitor.config.json" "$IOS/config.xml" "$UT/res/"
+# appens egen plugin (ElprisNativ.swift) i Capacitors lista, så att bryggan hittar den
+python3 - "$UT/res/capacitor.config.json" <<'PY'
+import json, sys
+p = sys.argv[1]; c = json.load(open(p, encoding='utf-8'))
+l = c.setdefault('packageClassList', [])
+if 'ElprisNativ' not in l: l.append('ElprisNativ')
+json.dump(c, open(p, 'w', encoding='utf-8'), indent='\t', ensure_ascii=False)
+print('packageClassList:', ', '.join(l))
+PY
 echo "klart: $UT ($NAMN, $BUNDLE, version $VERSION, bygge $BUILD)"

@@ -65,5 +65,12 @@
 			</array>
 		</dict>
 	</array>
+	<!-- 1.4: Live Activity «Bästa tid» (s7) och Siri-genvägen «När är elen billigast?» (s5) -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>io.eightbitcat.elprisprognos.billigast</string>
+	</array>
 </dict>
 </plist>

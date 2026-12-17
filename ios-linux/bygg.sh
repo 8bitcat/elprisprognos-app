@@ -131,6 +131,12 @@ mkdir -p "$SIGN"
 rm -f "$SIGN/cert.der" "$SIGN/profil.mobileprovision"
 asc signering "$(wslpath -w "$SIGN")" || stopp "asc-xtool.mjs signering misslyckades"
 [ -s "$SIGN/cert.der" ] && [ -s "$SIGN/profil.mobileprovision" ] || stopp "cert.der/profil.mobileprovision saknas i $SIGN"
+# widget-tillägget (1.4) har ett eget App ID (<bundle>.PrisWidget) och en egen profil
+if [ -d "$PROJ/xtool/$APPNAMN.app/PlugIns" ]; then
+  mkdir -p "$SIGN/widget"; rm -f "$SIGN/widget/"*
+  asc signering "$(wslpath -w "$SIGN/widget")" --bundle "$BUNDLE.PrisWidget" || stopp "signeringen för widget-tillägget misslyckades"
+  [ -s "$SIGN/widget/profil.mobileprovision" ] || stopp "widget-profilen saknas i $SIGN/widget"
+fi
 
 steg "6/8 paketera.sh (asset-katalog, Info.plist, SDK-version, signering, ipa)"
 PLOG="$HOME/xt/paketera-$VARIANT.log"

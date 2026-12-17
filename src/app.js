@@ -475,7 +475,7 @@
         + `<div class="pris">${ore(f.pris)}<small> öre</small></div><div class="vad">${vad}</div></div>`;
     };
     const antyd = lastAntydan(S, L, period, basta);
-    ut.innerHTML = rad(basta, true) + (antyd ? `<button class="antydan" data-kop="basta">🔒 En start som är <b>${antyd.ore} öre/kWh billigare</b> finns om ${antyd.dagar} dagar – lås upp och se</button>` : '')
+    ut.innerHTML = rad(basta, true) + (nativ() && Date.parse(basta.slut.slut) > Date.now() ? `<button class="knapp live-knapp" data-live>📌 Följ på låsskärmen${harPlus ? '' : ' <span class="plus-marke">Plus</span>'}</button>` : '') + (antyd ? `<button class="antydan" data-kop="basta">🔒 En start som är <b>${antyd.ore} öre/kWh billigare</b> finns om ${antyd.dagar} dagar – lås upp och se</button>` : '')
       + [...perDag.values()].filter((f) => f !== basta).map((f) => rad(f, false)).join('');
     ritaNotisKort();
 
@@ -1077,7 +1077,7 @@
   function rita() {
     const S = serie();
     ritaVal(); ritaNu(S); ritaLaget(); ritaOversikt(S); ritaDagar(S); ritaBasta(S); ritaKostnad(S); ritaMarken(); ritaTraning(); ritaOm(); ritaZonSakerhet(); ritaKop(); ritaJul();
-    ritaKorthet(); ritaLarm(); ritaHistorik(); ritaSpar(); if (D.hamtad) sparaBesok();
+    ritaKorthet(); ritaLarm(); ritaHistorik(); ritaSpar(); ritaPlus(); delaWidget(); if (D.hamtad) sparaBesok();
     planeraNotiser(S);
     const u = (prognosFor() || D.senaste?.SE3)?.utfardad;
     $('#uppdaterad').textContent = (u ? `Senaste prognosen gjordes ${datum.format(middag(u.slice(0, 10))).replace(/\.$/, '')} kl ${u.slice(11, 16)}. ` : '')
@@ -1121,6 +1121,10 @@
   // Avstängt tills app/installningar.json säger "betalning": true («vi ska kunna slå på det lite senare»), och inget
   // låses om butiken (StoreKit via @capgo/native-purchases, finns från version 1.1) eller Apples priser saknas.
   const SKU = 'io.eightbitcat.elprisprognos.';
+  const PLUS = SKU + 'plus';   // Plus (p6, 1.4): låsskärmens widget och Live Activity «Bästa tid»
+  const nativ = () => plug('ElprisNativ');
+  let harPlus = !!las('plus', false);
+  let widgetSist = '', widgetTimer = null;
   const KOP = [
     { sku: SKU + 'prognos4', niva: 4, fran: 0 }, { sku: SKU + 'prognos7', niva: 7, fran: 0 }, { sku: SKU + 'prognos10', niva: 10, fran: 0 },
     { sku: SKU + 'uppgradering.4till7', niva: 7, fran: 4 }, { sku: SKU + 'uppgradering.4till10', niva: 10, fran: 4 },
@@ -1184,10 +1188,10 @@
     const P = butik();
     if (!P || !kopInst().betalning || butikPriser) return;
     try {
-      const r = await P.getProducts({ productIdentifiers: KOP.map((k) => k.sku), productType: 'inapp' });
+      const r = await P.getProducts({ productIdentifiers: [...KOP.map((k) => k.sku), PLUS], productType: 'inapp' });
       const m = {};
       for (const x of r?.products || []) if (x?.identifier) m[x.identifier] = String(x.priceString || '');
-      if (Object.keys(m).length) { butikPriser = m; rita(); ritaKop(); }
+      if (Object.keys(m).length) { butikPriser = m; rita(); ritaKop(); ritaPlus(); }
     } catch { /* butiken svarar inte: inget låses */ }
   }
   function sattNiva(n) { if (n !== kopt.niva) { kopt = { niva: n }; spara('kopt', kopt); rita(); } ritaKop(); }
@@ -1199,6 +1203,7 @@
     const r = await P.getPurchases({ productType: 'inapp', onlyCurrentEntitlements: true });
     let n = 0;
     for (const tx of r?.purchases || []) { const k = KOP.find((x) => x.sku === tx?.productIdentifier); if (k && !tx.revocationDate) n = Math.max(n, k.niva); }
+    sattPlus((r?.purchases || []).some((tx) => tx?.productIdentifier === PLUS && !tx.revocationDate));
     // p1: ett köp som syns hos Apple men inte kom in via kopa() (purchaseProduct kastade fel eller svarade aldrig)
     if (n > kopt.niva && !aterstall && !kopPagar) S8('kop_ny_' + n);
     if (n > kopt.niva) { const f = synligaSet(); kopt = { niva: n }; spara('kopt', kopt); firaKop(f, n); return n; }
@@ -1356,7 +1361,7 @@
     spara('egen', egen); ritaKostnad(serie());
   }));
   $('#kostnad').addEventListener('click', (e) => { if (e.target.closest('[data-kop]')) oppnaKop('kostnad'); if (e.target.closest('[data-total]')) oppnaTotal(); });
-  $('#basta').addEventListener('click', (e) => { if (e.target.closest('[data-kop]')) oppnaKop('basta'); });
+  $('#basta').addEventListener('click', (e) => { if (e.target.closest('[data-kop]')) oppnaKop('basta'); if (e.target.closest('[data-live]')) startaLive(); });
   $('#teman').addEventListener('click', (e) => {
     const b = e.target.closest('[data-tema]');
     if (!b || b.disabled) return;
@@ -1616,7 +1621,7 @@
     { sel: '#langder', text: 'Bästa tid att köra: tryck på hur länge maskinen ska gå, så visar appen när det är billigast.' },
     // u4: guiden slutar vid notisfrågan, som dyker upp efter första Bästa tid (hoppas över om notiser redan är på)
     { sel: '#notis-kort:not([hidden]) .nk-knappar', text: 'Vill du få en notis när elen är billigast? Svara här.' },
-    { sel: '#installningar', text: 'Under Meny finns notiserna, prislarmet, totalpriset och guiden. Tryck på Meny.' },
+    { sel: '#installningar', text: `Under Meny finns notiserna, prislarmet, totalpriset${plug('ElprisNativ') ? ', widgeten, Siri' : ''} och guiden. Tryck på Meny.` },
   ];
   const GUIDE_ZONER = [['SE1', 'Luleå', 'norra Sverige'], ['SE2', 'Sundsvall', 'norra Mellansverige'], ['SE3', 'Stockholm, Göteborg', 'Mellansverige'], ['SE4', 'Malmö', 'södra Sverige']];
   let guideSteg = -1, guideEl = null;
@@ -1856,6 +1861,83 @@
     const klar = S.lista.filter((r) => r.riktigt && r.dag === idag);
     if (klar.length >= 20) { ds[zon] = { ...(ds[zon] || {}), [idag]: medel(klar.map((r) => r.pris)) }; for (const z of Object.keys(ds)) for (const d of Object.keys(ds[z])) if (d < plusDag(idag, -40)) delete ds[z][d]; spara('dygnSnitt', ds); }
   }
+
+  // ---------- widget, låsskärm, Live Activity och Siri (s1, s5, s7) + Plus (p6), appen 1.4 ----------
+  // Allt det här kräver appens egen plugin ElprisNativ (bygget 1.4). I äldre byggen finns den inte och inget syns.
+  // Hemskärmens widget är gratis. Plus (engångsköp) låser upp låsskärmens widget och «Följ på låsskärmen» (Live
+  // Activity, syns också i Apple Watch Smart Stack). Prislarmet var gratis redan i 1.9 och fortsätter vara det.
+  function sattPlus(p) { if (p !== harPlus) { harPlus = p; spara('plus', p); ritaPlus(); delaWidget(); ritaBasta(serie()); } }
+  function delaWidget() {
+    const N = nativ();
+    if (!N) return;
+    const j = JSON.stringify({ zon, moms, totalPa: totalPa(), nat: total.nat, skatt: total.skatt, pas: total.pas, plus: harPlus });
+    if (j === widgetSist) return;
+    clearTimeout(widgetTimer);
+    widgetTimer = setTimeout(() => { widgetSist = j; N.dela({ json: j }).catch(() => { widgetSist = ''; }); }, 400);
+  }
+  function ritaPlus() {
+    const box = $('#plus-inst');
+    box.hidden = !nativ();
+    if (box.hidden) return;
+    const pris = butikPriser?.[PLUS];
+    $('#plus-text').textContent = harPlus
+      ? 'Plus är upplåst. Låsskärmen: håll fingret på låsskärmen → Anpassa → Låsskärm → tryck på widgetraden och välj Elprisprognos. Bästa tid: tryck «📌 Följ på låsskärmen».'
+      : 'Elpriset på låsskärmen, och «Bästa tid» med nedräkning på låsskärmen, i Dynamic Island och på Apple Watch. Engångsköp, inget abonnemang.';
+    $('#plus-kort').classList.toggle('har', harPlus);
+    const k = $('#plus-kop');
+    k.hidden = harPlus || !pris || !kopInst().betalning;
+    k.textContent = pris ? `Köp Plus för ${pris}` : 'Köp Plus';
+  }
+  function oppnaPlus(fran) {
+    S8('plus_visad_' + fran);
+    if (!nativ()) return;
+    if (!ark.hidden) { $('#plus-inst').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    visaArk(ark); setTimeout(() => $('#plus-inst').scrollIntoView({ behavior: 'smooth', block: 'center' }), 280);
+  }
+  async function kopaPlus() {
+    const P = butik();
+    if (!P) return;
+    S8('plus_tryckt'); kopPagar = true;
+    $('#plus-status').textContent = 'Öppnar App Store …';
+    try {
+      await P.purchaseProduct({ productIdentifier: PLUS, productType: 'inapp', quantity: 1 });
+      S8('plus_kop'); sattPlus(true);
+      $('#plus-status').textContent = '';
+      toast('Tack! Plus är upplåst: lägg till widgeten på låsskärmen och följ Bästa tid där.', 5000);
+    } catch (e) {
+      const m = String(e?.message || e || '');
+      S8(/cancel/i.test(m) ? 'plus_avbrutet' : 'plus_fel');
+      $('#plus-status').textContent = /pending|deferred/i.test(m) ? 'Köpet väntar på godkännande och kommer in när det är klart.' : /cancel/i.test(m) ? '' : 'Köpet gick inte igenom. Försök igen om en stund.';
+      setTimeout(() => { lasKopen().catch(() => {}); }, 2500);
+    } finally { kopPagar = false; }
+  }
+  $('#plus-kop').addEventListener('click', kopaPlus);
+  async function startaLive() {
+    const N = nativ();
+    if (!N) return;
+    if (!harPlus) { oppnaPlus('live'); return; }
+    const S = serie(), B = bastaFonster(S);
+    if (B.fel || !B.basta) return;
+    const b = B.basta, L = langd;
+    try {
+      const r = await N.liveStarta({ titel: `${L} ${L === 1 ? 'timme' : 'timmar'}`, zon, start: Date.parse(b.start.start), slut: Date.parse(b.slut.slut), pris: ore(b.pris), sort: prisSort() });
+      S8(r?.ok ? 'live_start' : 'live_fel');
+      if (r?.ok) toast(`📌 Bästa tid ${dagOrd(b.start.dag).toLowerCase()} kl ${hh(b.start.tim)} ligger nu på låsskärmen.`);
+      else if (r?.orsak === 'av') toast('Live Activities är avstängda. Slå på dem i iPhones Inställningar → Elprisprognos.', 6000);
+      else toast('Det gick inte att lägga Bästa tid på låsskärmen (kräver iOS 16.2).', 5000);
+    } catch { toast('Det gick inte att lägga Bästa tid på låsskärmen.'); }
+  }
+  $('#siri-knapp').addEventListener('click', () => { S8('siri'); nativ()?.siri({ typ: 'billigast' }).catch(() => {}); });
+  // widgeten, Live Activityn och Siri öppnar appen på rätt ställe
+  function gaTillNativ(m) {
+    if (!m) return;
+    S8('oppnad_' + String(m).slice(0, 12));
+    if (m === 'basta') gaTill({ mal: 'basta' });
+    else if (m === 'plus') setTimeout(() => oppnaPlus('widget'), 400);
+    else setTimeout(() => scrollTo({ top: 0, behavior: 'smooth' }), 300);
+  }
+  try { nativ()?.addListener?.('mal', (x) => gaTillNativ(x?.mal)); nativ()?.mal?.().then((x) => gaTillNativ(x?.mal)).catch(() => {}); } catch { /* äldre */ }
+  try { nativ()?.addListener?.('siri', (x) => { if (x?.klar) { S8('siri_klar'); toast('Klart! Säg «Hej Siri, när är elen billigast?»'); } }); } catch { /* äldre */ }
 
   // ---------- ett tryck på en notis öppnar rätt ställe (m4, 1.8) ----------
   function gaTill(x) {

@@ -15,5 +15,6 @@ enum XtoolPluginer {
         PushNotificationsPlugin.self,
         CapacitorUpdaterPlugin.self,
         NativePurchasesPlugin.self,
+        ElprisNativ.self,   // appens egen (ElprisNativ.swift, 1.4)
     ]
 }

@@ -9,3 +9,7 @@ resources:
   - res/public
   - res/capacitor.config.json
   - res/config.xml
+# widget-tillägget (1.4): hemskärmen, låsskärmen och Live Activity «Bästa tid». Signeras av paketera.sh med egen profil.
+extensions:
+  - product: PrisWidget
+    infoPath: PrisWidget-Info.plist

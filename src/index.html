@@ -219,6 +219,18 @@
       <p class="liten" id="larm-info">Samma pris som appen visar. Larmet gäller ditt elområde.</p>
       <h3>Totalpris</h3>
       <button id="total-knapp" class="knapp">Totalpris: vad du faktiskt betalar</button>
+      <!-- widget, låsskärm, Live Activity och Siri (s1, s5, s7) + Plus (p6), appen 1.4. app.js ritaPlus() -->
+      <div id="plus-inst" hidden>
+        <h3>Widget, låsskärm och Siri</h3>
+        <p class="liten">Widgeten på hemskärmen är gratis: håll fingret på hemskärmen, tryck på + och välj Elprisprognos.</p>
+        <div id="plus-kort" class="plus-kort">
+          <b>⚡ Elprisprognos Plus</b>
+          <p class="liten" id="plus-text"></p>
+          <button id="plus-kop" class="knapp primar" hidden>Köp Plus</button>
+          <p class="liten" id="plus-status"></p>
+        </div>
+        <button id="siri-knapp" class="knapp">Lägg till i Siri: «När är elen billigast?»</button>
+      </div>
       <h3>Mer</h3>
       <div id="kop-inst" hidden>
         <h3>Prognosen</h3>

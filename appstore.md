@@ -48,10 +48,19 @@ Prognosen bygger på väderprognoser för vind och temperatur, kärnkraftens pla
 ÖPPEN OM HUR BRA DEN ÄR
 Varje prognos sparas och jämförs med det riktiga priset. Appen visar hur mycket dygnets snittpris i genomsnitt har missat, från ett till tio dygn i förväg, och hur modellen blir bättre ju längre vi tränar den.
 
+WIDGET OCH LÅSSKÄRM
+Widgeten på hemskärmen visar elpriset just nu, dygnets billigaste timme och priset timme för timme. Med Plus, ett engångsköp, får du elpriset på låsskärmen och Bästa tid med nedräkning på låsskärmen, i Dynamic Island och på Apple Watch.
+
+PRISLARM OCH TOTALPRIS
+Välj en gräns och få en notis när elpriset går under eller över den. Lägg till nätavgift, energiskatt och elavtalets påslag, så visar appen vad du faktiskt betalar per kWh och vad tvätten kostar.
+
+HISTORIK OCH SPARANDE
+Se förra veckans priser jämfört med vad prognosen sa dagen före, och 30 dygn bakåt. Appen räknar ihop vad du sparat i månaden genom att köra vid Bästa tid.
+
 LÅS UPP HELA PROGNOSEN
 Idag, imorgon och i övermorgon är alltid gratis. Prognosen längre fram, upp till tio dygn, låser du upp för alltid med ett engångsköp, utan abonnemang.
 
-Priserna är spotpris utan nätavgift och energiskatt. Appen har inga konton, ingen reklam och sparar inga uppgifter om dig.
+Priserna är spotpris utan nätavgift och energiskatt, om du inte slår på totalpris. Appen har inga konton, ingen reklam och sparar inga uppgifter om dig.
 ```
 
 **Keywords** (högst 100, komman utan mellanslag, inga ord som redan står i namn eller undertitel)
@@ -62,11 +71,14 @@ spotpris,timpris,prognos,elpriset,strömpris,värmepump,elbil,tvättmaskin,strö
 **What's New** (Nyheter, högst 4 000, utan emojier)
 ```
 Nytt i den här versionen:
-- Julens elpris 20 december till 6 januari: ett uppdrag varje dag, en lucka i kalendern och dagens julgåva, hela prognosen tio dygn framåt till midnatt. Tre luckor låser upp julfärgen.
-- Morgondagens elpriser som notis: när priserna är klara får du dygnets billigaste och dyraste timme direkt i notisen.
-- En kort guide första gången som visar elområdet, dygnen och Bästa tid att köra. Den finns kvar under kugghjulet.
-- Tipsa en vän om appen, och fler spel från 8bitcat under kugghjulet.
-- Mindre förbättringar.
+- Widget på hemskärmen: elpriset just nu, dygnets billigaste timme och priset timme för timme framåt.
+- Elprisprognos Plus, ett engångsköp: elpriset på låsskärmen, och Bästa tid med nedräkning på låsskärmen, i Dynamic Island och på Apple Watch.
+- Siri: lägg till «När är elen billigast?» under Meny.
+- Prislarm: få en notis när elpriset går under eller över en gräns du väljer.
+- Totalpris: lägg till nätavgift, energiskatt och elavtalets påslag och se vad du faktiskt betalar.
+- Historik: förra veckans priser jämfört med vad prognosen sa, och 30 dygn bakåt.
+- Månadens sparande, som du kan dela som en bild.
+- Nya händelser efter jul: Vinterns kallaste veckor i januari och Sportlovselen i februari.
 Gillar du appen? Ett betyg i App Store hjälper fler att hitta prognosen.
 ```
 
@@ -90,11 +102,14 @@ https://8bitcat.github.io/elprisprognos/
 1. SCREEN RECORDING
 Attached (App Review Information → Attachment): a physical iPhone on the latest iOS, starting with launching the app. No accounts and no user-generated content.
 
-WHAT CHANGED IN 1.3:
-- Push notifications from our own server elprisprognos.8bitcat.io (APNs). Registered only when the user switches on a notification under the gear icon (iOS asks then, never at launch). The server stores only the push token, zone, VAT setting and when the app was last opened, and sends tomorrow's actual prices when published (about 13:00) and at most three reminders after 3, 7 and 14 days without opening the app. Declared in App Privacy (Device ID, App Functionality, not linked) and the privacy policy.
-- A 5-step first-launch guide (can be skipped; gear icon → "Visa guiden igen").
-- Event "Julens elpris" 20 Dec - 6 Jan (also an In-App Event): a daily task in the app opens a calendar door and unlocks the full forecast until midnight for free. The deep link elprisprognos://jul opens the app; the event card is at the top during the event dates.
-- "Tipsa en vän om appen" shares the App Store link; "Fler spel från 8bitcat" lists our other apps (plain App Store links, no rewards).
+WHAT CHANGED IN 1.4:
+- Home Screen widget (free) and Lock Screen widgets (Plus). The widget reads public prices from elprisetjustnu.se; the app shares only the zone, VAT/total-price setting and Plus status with the widget through a shared keychain group on the device.
+- New in-app purchase "Elprisprognos Plus" (non-consumable, submitted with this version): unlocks the Lock Screen widgets and the Live Activity. Gear icon ("Meny") → "Widget, låsskärm och Siri" → "Köp Plus", or "📌 Följ på låsskärmen" under "Bästa tid att köra".
+- Live Activity "Bästa tid": the cheapest start time with a countdown on the Lock Screen and in the Dynamic Island (also in the Apple Watch Smart Stack). Started only by the user, ends by itself when the time window is over.
+- Siri: "Lägg till i Siri" in the menu adds the voice shortcut "När är elen billigast?", which opens the app at "Bästa tid att köra".
+- Price alarms (notification when the price goes below/above a user-chosen limit), total price (grid fee, energy tax, supplier mark-up entered by the user), price history and monthly savings.
+
+PUSH NOTIFICATIONS (since 1.3): from our own server elprisprognos.8bitcat.io (APNs), registered only when the user switches on a notification in the menu. The server stores only the push token, zone, VAT setting, alarm limits and when the app was last opened. Declared in App Privacy and the privacy policy. In-app events use the deep link elprisprognos://.
 No ads, no ad SDK, no tracking. Anonymous usage statistics go to our own server stats.8bitcat.io (not linked, declared in App Privacy).
 
 IN-APP PURCHASES (approved in 1.1): today, tomorrow and the day after are always free; the full 10-day forecast is a one-time purchase (4, 7 or 10 days, plus upgrades). Gear icon → "Lås upp prognosen", or the button under the chart. "Återställ köp" restores purchases.
