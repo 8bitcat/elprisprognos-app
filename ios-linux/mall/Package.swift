@@ -32,7 +32,10 @@ let package = Package(
                 .product(name: "CapgoNativePurchases", package: "CapgoNativePurchases"),
             ]
         ),
-        // lld länkar inte Swift-körtiden av sig själv i tillägget (swift_once …): länka den uttryckligen
-        .target(name: "PrisWidget", path: "Sources/PrisWidget", linkerSettings: [.linkedLibrary("swiftCore")]),
+        // Tilläggets ingång är Foundations _NSExtensionMain, så inget pekar på widgetkoden och länkaren tar inte med den
+        // (ITMS-90896: __swift5_entry saknas). -u _main tvingar in objektet med @main och __swift5_entry. swiftCore
+        // länkas uttryckligen (lld tar inte med Swift-körtiden av sig själv här).
+        .target(name: "PrisWidget", path: "Sources/PrisWidget",
+                linkerSettings: [.linkedLibrary("swiftCore"), .unsafeFlags(["-Xlinker", "-u", "-Xlinker", "_main"])]),
     ]
 )

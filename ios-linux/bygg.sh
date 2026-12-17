@@ -162,6 +162,12 @@ for c in $(grep -oE '[A-Za-z]+Plugin\.self' "$HAR/mall/XtoolPluginer.swift" | se
   [ "$n" -gt 0 ] || stopp "pluginen $c saknas i binären (dead_strip?)"
 done
 echo "pluginerna finns kvar i binären"
+# tilläggen (widgeten, 1.4) måste ha sin Swift-ingång (ITMS-90896 «__swift5_entry section is missing»)
+for EX in "$APPD"/PlugIns/*.appex; do
+  [ -d "$EX" ] || continue
+  llvm-objdump --section-headers "$EX/$(basename "$EX" .appex)" | grep -q __swift5_entry || stopp "$(basename "$EX") saknar __swift5_entry (ITMS-90896) – widgetkoden kom inte med i länkningen"
+  echo "$(basename "$EX"): __swift5_entry finns"
+done
 # Apples alla kända fel (D:\GamesProjects\APPLE-FEL.md): stoppar före uppladdning i stället för ett felmejl efteråt
 python3 "$HAR/inskickskoll.py" "$APPD" || stopp "inskickskoll.py hittade fel som Apple avvisar (se ovan och APPLE-FEL.md)"
 ls -la "$IPA"
